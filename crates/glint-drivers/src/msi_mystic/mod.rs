@@ -15,6 +15,7 @@ pub const DRIVER: Driver = Driver {
     probe: Probe::Read,
     release: ReleaseKind::Snapshot,
     cooling: false,
+    risk: None,
     open: Open::Hid(open),
     check: data::check::<Params>,
     schema: data::schema::<Params>,

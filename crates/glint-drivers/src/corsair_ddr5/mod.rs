@@ -15,6 +15,7 @@ pub const DRIVER: Driver = Driver {
     probe: Probe::Writes,
     release: ReleaseKind::None,
     cooling: false,
+    risk: None,
     open: Open::I2c(open),
     check: data::check::<Params>,
     schema: data::schema::<Params>,

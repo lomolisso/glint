@@ -61,12 +61,43 @@ mod tests {
     use std::path::Path;
     use std::{env, fs};
 
+    use glint_core::bus::{DISPLAY_CLASS, Found, PciId};
     use glint_core::data::{Entry, Verification};
     use glint_core::recording::{Kind, Recording};
 
     use super::*;
 
     const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+
+    /// The lights and the panel of the graphics card share an adapter.
+    #[test]
+    fn one_gpu_adapter_carries_two_devices() {
+        let adapter = Found::GpuI2c {
+            node: "/dev/null".into(),
+            adapter: "NVIDIA i2c adapter 1 at 1:00.0".into(),
+            pci: PciId {
+                vendor: 0x10de,
+                device: 0x2684,
+                subvendor: 0x1458,
+                subdevice: 0x40c0,
+            },
+            class: DISPLAY_CLASS,
+        };
+        let catalog = catalog().unwrap();
+        let mut names: Vec<_> = catalog
+            .detect(vec![adapter])
+            .into_iter()
+            .map(|d| d.name)
+            .collect();
+        names.sort();
+        assert_eq!(
+            names,
+            [
+                "gigabyte-aorus-rtx-4090-master",
+                "gigabyte-aorus-rtx-4090-master-lcd"
+            ]
+        );
+    }
 
     #[test]
     fn protocol_names_are_unique() {

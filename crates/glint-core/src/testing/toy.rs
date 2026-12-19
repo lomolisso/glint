@@ -63,6 +63,7 @@ enum Flaw {
     None,
     LightsFirst,
     NoRelease,
+    WrongSpeed,
 }
 
 const fn driver(open: Open) -> Driver {
@@ -71,6 +72,7 @@ const fn driver(open: Open) -> Driver {
         probe: Probe::Writes,
         release: ReleaseKind::Command,
         cooling: true,
+        risk: None,
         open,
         check: data::check::<Params>,
         schema: data::schema::<Params>,
@@ -79,6 +81,7 @@ const fn driver(open: Open) -> Driver {
 
 pub const DRIVER: Driver = driver(Open::Hid(|io, file| build(io, file, Flaw::None))).validated();
 pub const LIGHTS_FIRST: Driver = driver(Open::Hid(|io, file| build(io, file, Flaw::LightsFirst)));
+pub const WRONG_SPEED: Driver = driver(Open::Hid(|io, file| build(io, file, Flaw::WrongSpeed)));
 pub const NO_RELEASE: Driver = driver(Open::Hid(|io, file| build(io, file, Flaw::NoRelease)));
 
 struct Toy {
@@ -163,8 +166,13 @@ impl Lighting for Toy {
 
 impl Cooling for Toy {
     fn set_duties(&mut self, duties: &[Duty]) -> Result<(), DeviceError> {
+        let wrong = u8::from(self.flaw == Flaw::WrongSpeed);
+        let percent = |d: &Duty| match d.percent() {
+            100 => 100,
+            other => other + wrong,
+        };
         let mut bytes = vec![2];
-        bytes.extend(duties.iter().flat_map(|d| [d.channel(), d.percent()]));
+        bytes.extend(duties.iter().flat_map(|d| [d.channel(), percent(d)]));
         self.request(&bytes).map(drop)
     }
 

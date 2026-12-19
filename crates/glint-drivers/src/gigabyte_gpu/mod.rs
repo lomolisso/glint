@@ -15,6 +15,10 @@ pub const DRIVER: Driver = Driver {
     probe: Probe::Writes,
     release: ReleaseKind::None,
     cooling: false,
+    risk: Some(
+        "The light controller of similar cards has stopped answering after light changes from \
+         Linux, once for good.",
+    ),
     open: Open::I2c(open),
     check: data::check::<Params>,
     schema: data::schema::<Params>,

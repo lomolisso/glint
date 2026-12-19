@@ -32,8 +32,11 @@ pub enum DeviceError {
     /// The crash marker could not be written or removed.
     #[error("crash marker: {0}")]
     Marker(String),
-    #[error("the device is unverified and not enabled")]
+    #[error("the user has not enabled the device")]
     NotEnabled,
+    /// Control was given back, see [`crate::session::Session::resume`].
+    #[error("the device is released")]
+    Released,
     #[error("this driver is not implemented yet")]
     NotImplemented,
 }

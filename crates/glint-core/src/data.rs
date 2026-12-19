@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::bus::{Found, Match};
 use crate::device::Driver;
-use crate::types::{CoolingChannel, FAN_FLOOR, PUMP_FLOOR, Role};
+use crate::types::{CoolingChannel, FAN_FLOOR, PUMP_FLOOR, Role, Roles};
 
 /// The format version this glint reads.
 pub const SCHEMA: u32 = 1;
@@ -50,6 +50,9 @@ pub struct CoolingRule {
     pub name: String,
     #[serde(default)]
     pub role: Role,
+    /// Anything can be plugged in here. It counts as a pump until the user says what it is.
+    #[serde(default)]
+    pub ask: bool,
     /// Raises the floor of the role. It cannot lower it.
     pub min_percent: Option<u8>,
     /// The fan may stop. Needs evidence.
@@ -119,17 +122,17 @@ pub struct DataError {
 
 /// Final roles and limits of the channels that are present.
 ///
-/// `promoted` comes from the user and turns channels into pumps. It cannot turn a pump into a
-/// fan, and a channel the file does not describe is a pump.
-pub fn channels(rules: &[CoolingRule], present: &[u8], promoted: &[u8]) -> Vec<CoolingChannel> {
+/// `roles` comes from the user. It can turn any channel into a pump, but never a pump into a fan.
+/// Channels that the file does not describe, or must ask about, are pumps until then.
+pub fn channels(rules: &[CoolingRule], present: &[u8], roles: &Roles) -> Vec<CoolingChannel> {
     let channel = |&id: &u8| {
         let Some(rule) = rules.iter().find(|r| r.channel == id) else {
             return CoolingChannel::new(id, format!("channel {id}"), Role::Pump, None, false);
         };
-        let role = if promoted.contains(&id) {
-            Role::Pump
-        } else {
-            rule.role
+        let role = match (rule.role, roles.get(&id)) {
+            (Role::Pump, _) | (_, Some(Role::Pump)) => Role::Pump,
+            (Role::Fan, None) if rule.ask => Role::Pump,
+            (Role::Fan, _) => Role::Fan,
         };
         CoolingChannel::new(id, rule.name.clone(), role, rule.min_percent, rule.zero_rpm)
     };
@@ -155,9 +158,37 @@ fn lint_cooling(rules: &[CoolingRule]) -> Result<(), String> {
                 "cooling channel {id}: `min-percent` must be {floor} to 100"
             ));
         }
+        if rule.ask && rule.role == Role::Pump {
+            return Err(format!(
+                "cooling channel {id}: `ask` is for fans only, a pump stays a pump"
+            ));
+        }
         if rule.zero_rpm && (rule.role == Role::Pump || rule.evidence.is_none()) {
             return Err(format!(
                 "cooling channel {id}: `zero-rpm` is for fans only and needs `evidence`"
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// A local file must not weaken what the shipped file for the same device says about pumps.
+fn lint_replacement(local: &DeviceInfo, shipped: &DeviceInfo) -> Result<(), String> {
+    for old in &shipped.cooling {
+        let new = local.cooling.iter().find(|r| r.channel == old.channel);
+        let weaker = new.is_some_and(|new| {
+            new.role == Role::Fan && (old.role == Role::Pump || old.ask && !new.ask)
+        });
+        if weaker {
+            return Err(format!(
+                "cooling channel {}: `{}` ships it as {}, a local file cannot make it a fan",
+                old.channel,
+                shipped.id,
+                if old.ask {
+                    "one to ask about"
+                } else {
+                    "a pump"
+                },
             ));
         }
     }
@@ -254,6 +285,8 @@ pub struct Catalog {
     drivers: &'static [Driver],
     /// Local files come first, so they win.
     entries: Vec<Entry>,
+    /// Every shipped device, replaced or not. Local files are always checked against these.
+    shipped: Vec<DeviceInfo>,
 }
 
 impl Catalog {
@@ -265,6 +298,7 @@ impl Catalog {
         let mut catalog = Self {
             drivers,
             entries: Vec::new(),
+            shipped: Vec::new(),
         };
         let mut errors = Vec::new();
         for (file, text) in shipped {
@@ -323,15 +357,25 @@ impl Catalog {
             });
         }
         if local {
-            if self.entries.iter().any(|e| e.info.id == entry.info.id) {
+            let replaced = self
+                .shipped
+                .iter()
+                .filter(|s| s.id == entry.info.id || s.r#match.overlaps(&entry.info.r#match));
+            for shipped in replaced {
+                lint_replacement(&entry.info, shipped).map_err(|message| DataError {
+                    file: file.into(),
+                    message,
+                })?;
                 tracing::info!(
-                    id = entry.info.id,
-                    "local data file replaces the shipped one"
+                    local = entry.info.id,
+                    shipped = shipped.id,
+                    "a local data file replaces the shipped one"
                 );
-                self.entries.retain(|e| e.info.id != entry.info.id);
             }
+            self.entries.retain(|e| e.info.id != entry.info.id);
             self.entries.insert(0, entry);
         } else {
+            self.shipped.push(entry.info.clone());
             self.entries.push(entry);
         }
         Ok(())
@@ -343,12 +387,27 @@ impl Catalog {
 
     /// Pairs found devices with data files and gives each a unique name: the id of its file,
     /// with the slot for memory and a number for further copies of the same device.
+    /// One adapter of a graphics card can carry several devices, one per address.
     pub fn detect(&self, found: Vec<Found>) -> Vec<Detected<'_>> {
         let mut names = HashSet::new();
         found
             .into_iter()
-            .map(|found| {
-                let entry = self.entries.iter().find(|e| e.info.r#match.matches(&found));
+            .flat_map(|found| {
+                let mut addresses = HashSet::new();
+                let mut entries: Vec<_> = self
+                    .entries
+                    .iter()
+                    .filter(|e| e.info.r#match.matches(&found))
+                    // Without an address all entries count as one, so the first one wins.
+                    .filter(|e| addresses.insert(e.info.r#match.address(&found).ok().flatten()))
+                    .map(Some)
+                    .collect();
+                if entries.is_empty() {
+                    entries.push(None);
+                }
+                entries.into_iter().map(move |e| (found.clone(), e))
+            })
+            .map(|(found, entry)| {
                 let id = entry.map_or("unknown", |e| e.info.id.as_str());
                 let base = match &found {
                     Found::Memory { spd_address, .. } => format!("{id}-slot{}", spd_address & 7),
@@ -422,6 +481,7 @@ mod tests {
                 "zero-rpm",
             ),
             ("channel = 1", "channel = 0", "twice"),
+            ("role = \"pump\"", "role = \"pump\"\nask = true", "ask"),
         ];
         for (from, to, expected) in cases {
             let text = toy::FILE.replacen(from, to, 1);
@@ -434,15 +494,42 @@ mod tests {
     #[test]
     fn roles_can_be_promoted_but_not_demoted() {
         let (info, _) = lint(toy::FILE, DRIVERS).unwrap();
-        let roles = |promoted: &[u8]| -> Vec<_> {
-            channels(&info.cooling, &[0, 1, 7], promoted)
+        let roles = |rules: &[CoolingRule], user: &[(u8, Role)]| -> Vec<_> {
+            channels(rules, &[0, 1, 7], &user.iter().copied().collect())
                 .iter()
                 .map(|c| (c.role(), c.duty(0.0).percent()))
                 .collect()
         };
         let (pump, fan) = ((Role::Pump, 50), (Role::Fan, 20));
-        assert_eq!(roles(&[]), [pump, fan, pump], "unknown channels are pumps");
-        assert_eq!(roles(&[1]), [pump, pump, pump]);
+        let rules = &info.cooling;
+        assert_eq!(roles(rules, &[]), [pump, fan, pump], "unknown is a pump");
+        assert_eq!(roles(rules, &[(1, Role::Pump)]), [pump, pump, pump]);
+        let demote = [(0, Role::Fan), (7, Role::Fan)];
+        assert_eq!(roles(rules, &demote), [pump, fan, pump]);
+        let mut ask = info.cooling.clone();
+        ask[1].ask = true;
+        assert_eq!(roles(&ask, &[]), [pump, pump, pump], "pump until answered");
+        assert_eq!(roles(&ask, &[(1, Role::Fan)]), [pump, fan, pump]);
+    }
+
+    #[test]
+    fn local_files_cannot_demote_a_pump() {
+        let pump = "name = \"pump\"\nrole = \"pump\"";
+        let fan = "name = \"pump\"\nrole = \"fan\"\nzero-rpm = true\nevidence = \"x\"";
+        let demoted = toy::FILE.replace(pump, fan);
+        assert_ne!(demoted, toy::FILE);
+        let other_id = demoted.replace("toy-hub", "mine");
+        for (file, text) in [("toy-hub.toml", &demoted), ("mine.toml", &other_id)] {
+            let mut catalog = Catalog::new(DRIVERS, [("toy-hub.toml", toy::FILE)]).unwrap();
+            let message = catalog.add(file, text, true).unwrap_err().message;
+            assert!(message.contains("cannot make it a fan"), "{message}");
+            assert!(!catalog.entries()[0].local);
+        }
+        // Not in two steps either: first take the id, then the device.
+        let mut catalog = Catalog::new(DRIVERS, [("toy-hub.toml", toy::FILE)]).unwrap();
+        let elsewhere = toy::FILE.replace("0x5678", "0x9999");
+        catalog.add("toy-hub.toml", &elsewhere, true).unwrap();
+        assert!(catalog.add("mine.toml", &other_id, true).is_err());
     }
 
     #[test]

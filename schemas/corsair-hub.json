@@ -72,6 +72,11 @@
       "description": "Role and limits of one cooling channel.",
       "type": "object",
       "properties": {
+        "ask": {
+          "description": "Anything can be plugged in here. It counts as a pump until the user says what it is.",
+          "type": "boolean",
+          "default": false
+        },
         "channel": {
           "type": "integer",
           "format": "uint8",

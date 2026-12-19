@@ -1,5 +1,6 @@
 //! Values that are safe by construction.
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::time::Duration;
 
@@ -82,8 +83,12 @@ pub enum Role {
     Fan,
 }
 
-/// A speed for one channel. Only [`CoolingChannel::duty`] and [`Duty::full`] make one,
-/// so a value under the floor cannot exist.
+/// What the user said hangs on each channel of a device.
+pub type Roles = BTreeMap<u8, Role>;
+
+/// A speed for one channel. Only [`CoolingChannel::duty`] and [`Duty::full`] make one.
+/// Channel numbers repeat between devices, so [`crate::session::Session::set_duties`] applies the
+/// limits of its own device again before anything is written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Duty {
     channel: u8,
@@ -152,6 +157,11 @@ impl CoolingChannel {
 
     pub fn zero_rpm(&self) -> bool {
         self.zero_rpm
+    }
+
+    /// Raises a duty that was made for another device or role to the limits of this channel.
+    pub(crate) fn limit(&self, duty: Duty) -> Duty {
+        self.duty(f64::from(duty.percent))
     }
 
     /// Rounds and clamps a request. Anything that is not a number becomes 100 percent.

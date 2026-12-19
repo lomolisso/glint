@@ -1,13 +1,14 @@
 //! Checks that every driver must pass, run over the whole registry.
 
-use std::path::Path;
-
 use super::Fake;
-use crate::device::{Device, Driver, Info, Open, PanelStats, ReleaseKind, ScreenSettings};
+use crate::data::DeviceInfo;
+use crate::device::{
+    Device, Driver, Info, Open, PanelSettings, PanelStats, ReleaseKind, ScreenSettings,
+};
 use crate::error::DeviceError;
 use crate::recording::Transfer;
-use crate::session::{Marker, Markers, Session, release};
-use crate::types::{Duty, Frame, Rgb};
+use crate::session::{Handle, Marker, Markers, Session};
+use crate::types::{Frame, Rgb, Role, Roles};
 
 /// What a transfer means to the suite.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -73,17 +74,37 @@ fn marks(fixture: &Fixture, log: &[Transfer]) -> Vec<Mark> {
     log.iter().filter_map(fixture.mark).collect()
 }
 
-/// Uses every capability once.
-fn exercise(device: &mut dyn Device, info: &Info) -> Result<(), DeviceError> {
-    if let Some(cooling) = device.cooling() {
-        let duties: Vec<_> = info.cooling.iter().map(|id| Duty::full(*id)).collect();
-        cooling.set_duties(&duties)?;
-        cooling.speeds()?;
+/// Speeds as channel and percent.
+type Speeds = Vec<(u8, u8)>;
+
+fn handle(driver: &Driver, fake: &Fake, file: &str) -> Handle {
+    let info: DeviceInfo = toml::from_str(file).expect("the data file is valid");
+    let device = open(driver, fake, file).expect("the device opens");
+    Handle::new("test", *driver, info.cooling, device)
+}
+
+/// Every channel the data file asks about is a fan, so that the low speeds are tested too.
+fn roles(file: &str) -> Roles {
+    let info: DeviceInfo = toml::from_str(file).expect("the data file is valid");
+    let asked = info.cooling.iter().filter(|r| r.ask);
+    asked.map(|r| (r.channel, Role::Fan)).collect()
+}
+
+/// Uses every capability. Returns the speeds that were requested.
+fn exercise(session: &mut Session, info: &Info) -> Result<Speeds, DeviceError> {
+    let mut requested = Speeds::new();
+    for percent in [0.0, 1.0, 50.0, 75.0, 100.0] {
+        let duties: Vec<_> = session.channels().iter().map(|c| c.duty(percent)).collect();
+        if !duties.is_empty() {
+            session.set_duties(&duties)?;
+            requested.extend(duties.iter().map(|d| (d.channel(), d.percent())));
+        }
     }
-    if let Some(sensors) = device.sensors() {
+    session.speeds()?;
+    if let Some(sensors) = session.sensors()? {
         sensors.temperatures()?;
     }
-    if let Some(lighting) = device.lighting() {
+    if let Some(lighting) = session.lighting()? {
         let leds = info.zones.iter().map(|z| z.leds).sum();
         lighting.set_leds(&vec![Rgb::new(255, 0, 0); leds])?;
         lighting.set_leds(&vec![Rgb::BLACK; leds])?;
@@ -92,7 +113,7 @@ fn exercise(device: &mut dyn Device, info: &Info) -> Result<(), DeviceError> {
             "a frame of the wrong size must be refused"
         );
     }
-    if let Some(screen) = device.screen() {
+    if let Some(screen) = session.screen()? {
         let (width, height) = info.screen.expect("a screen reports its size");
         screen.configure(ScreenSettings {
             brightness: 100,
@@ -100,18 +121,25 @@ fn exercise(device: &mut dyn Device, info: &Info) -> Result<(), DeviceError> {
         })?;
         screen.show(&Frame::solid(width, height, Rgb::BLACK))?;
     }
-    if let Some(panel) = device.panel() {
+    if let Some(panel) = session.panel()? {
+        panel.configure(&PanelSettings {
+            on: true,
+            layout: 1,
+            shown: [true; 8],
+            interval: 2,
+        })?;
         panel.show_stats(&PanelStats::default())?;
     }
-    if device.keepalive_every().is_some() {
-        device.keepalive()?;
+    if session.keepalive_every().is_some() {
+        session.keepalive()?;
     }
-    Ok(())
+    Ok(requested)
 }
 
 fn normal_run(driver: &Driver, fixture: &Fixture) -> usize {
     let fake = (fixture.device)();
-    let info = run_with(driver, fixture, fake.clone(), "normal run").expect("the normal run works");
+    let (info, requested) =
+        run_with(driver, fixture, fake.clone(), "normal run").expect("the normal run works");
     if driver.cooling {
         // Speed first: nothing about lights may come before every channel runs at 100 percent.
         let marks = marks(fixture, &fake.log());
@@ -129,34 +157,43 @@ fn normal_run(driver: &Driver, fixture: &Fixture) -> usize {
         written.sort_unstable();
         present.sort_unstable();
         assert_eq!(written, present, "the first speeds cover every channel");
+        let later = marks.iter().filter_map(|m| match m {
+            Mark::Duties(duties) => Some(duties.clone()),
+            _ => None,
+        });
+        let sent: Speeds = later.skip(1).flatten().collect();
+        assert_eq!(
+            sent, requested,
+            "speeds on the wire differ from the request"
+        );
     }
     fake.calls()
 }
 
-/// One session from open to release. Returns what `init` found if nothing failed.
-fn run_with(driver: &Driver, fixture: &Fixture, fake: Fake, case: &str) -> Option<Info> {
+/// One session from open to release. Returns what `init` found and the requested speeds if nothing
+/// failed.
+fn run_with(driver: &Driver, fixture: &Fixture, fake: Fake, case: &str) -> Option<(Info, Speeds)> {
     let dir = tempfile::tempdir().unwrap();
     let markers = Markers::new(dir.path()).unwrap();
-    let device = open(driver, &fake, fixture.file).expect("the device opens");
+    let handle = handle(driver, &fake, fixture.file);
     assert!(
         fake.log().is_empty(),
         "{case}: opening must not send anything"
     );
 
     let mut info = None;
-    let started = Session::start("test", Path::new("x"), driver, device, markers.clone());
+    let started = Session::start(handle, markers.clone(), roles(fixture.file));
     let mut before_release = fake.log().len();
     if let Ok((mut session, found)) = started {
-        assert_eq!(session.device().cooling().is_some(), driver.cooling);
-        let result = exercise(session.device(), &found);
+        let result = exercise(&mut session, &found);
         before_release = fake.log().len();
         let released = session.release();
         if case == "normal run" {
             result.as_ref().expect("every capability works");
             released.as_ref().expect("release works");
         }
-        if result.is_ok() {
-            info = Some(found);
+        if let Ok(requested) = result {
+            info = Some((found, requested));
         }
         let sent = fake.log().len();
         drop(session);
@@ -206,8 +243,10 @@ fn release_after_a_crash(driver: &Driver, fixture: &Fixture) {
         );
     }
     for round in 1..=2 {
-        let mut device = open(driver, &fake, fixture.file).unwrap();
-        release(device.as_mut(), &marker).expect("release works on a new handle");
+        let mut handle = handle(driver, &fake, fixture.file);
+        handle
+            .release(&marker)
+            .expect("release works on a new handle");
         let marks = marks(fixture, &fake.log());
         assert!(marks.iter().all(|m| *m == Mark::Release), "{marks:?}");
         if driver.release != ReleaseKind::None {
@@ -236,11 +275,9 @@ fn bad_replies(driver: &Driver, fixture: &Fixture) {
         });
         let dir = tempfile::tempdir().unwrap();
         let markers = Markers::new(dir.path()).unwrap();
-        let device = open(driver, &fake, fixture.file).unwrap();
-        if let Ok((mut session, info)) =
-            Session::start("test", Path::new("x"), driver, device, markers)
-        {
-            let _ = exercise(session.device(), &info);
+        let handle = handle(driver, &fake, fixture.file);
+        if let Ok((mut session, info)) = Session::start(handle, markers, roles(fixture.file)) {
+            let _ = exercise(&mut session, &info);
         }
         let marks = marks(fixture, &fake.log());
         assert!(
@@ -264,6 +301,12 @@ mod tests {
     #[should_panic(expected = "instead of speeds")]
     fn lights_before_speeds_are_noticed() {
         run(&toy::LIGHTS_FIRST, vec![toy::fixture()]);
+    }
+
+    #[test]
+    #[should_panic(expected = "differ from the request")]
+    fn wrong_speeds_are_noticed() {
+        run(&toy::WRONG_SPEED, vec![toy::fixture()]);
     }
 
     #[test]

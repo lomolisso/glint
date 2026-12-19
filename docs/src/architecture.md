@@ -36,7 +36,7 @@ glint (CLI), themes, scripts
 
 1. Discovery reads sysfs. It opens no device and sends nothing.
 2. The catalog looks for a data file that matches. Files in `/etc/glint/devices` win over shipped ones.
-3. An **unverified** device is only listed. glint opens it once the user enables it by name.
+3. An **unverified** device, or one whose driver names a `risk`, is only listed. glint opens it once the user enables it by name.
 4. The core checks the address against its deny list, opens the transport and hands it to the driver.
 5. A session stores a crash marker, then lets the driver take control.
 
@@ -46,14 +46,18 @@ These are enforced by the core, above the drivers and the data files.
 
 | Rule | Where |
 |---|---|
-| A pump never runs below 50 percent, a fan never below 20. A fan may stop only if its data file allows it, with evidence | `types::Duty` cannot hold another value |
-| A channel nobody described is a pump. Users can turn a channel into a pump, never a pump into a fan | `data::channels` |
+| A pump never runs below 50 percent, a fan never below 20. A fan may stop only if its data file allows it, with evidence | `types::Duty` cannot hold another value, and `session::Session` applies the limits of its own device to every write |
+| A channel nobody described is a pump, and so is one the data file must `ask` about, until the user answers. Nobody can turn a pump into a fan, also not with a local data file | `data::channels`, `data::Catalog` |
+| A pump that is missing at the start ends the session, so the device cools by itself | `session::Session` |
+| A pump that reads 0 RPM for several seconds runs at 100 percent and raises an alarm | `glint-cooling::keeper` |
+| A failed speed write is repeated, then the device is started again, then given back | `glint-cooling::keeper` |
 | Zero, negative and extreme temperatures are errors, not readings | `types::Celsius` |
 | A failed or old reading means 100 percent | `glint-cooling` |
 | Every channel starts at 100 percent, before any light is set up | shared driver suite |
 | Without a fresh duty for 5 seconds, a device goes to 100 percent by itself | `glint-cooling::keeper` |
 | A driver with cooling must have a command that gives control back | compile error in the registry |
-| Addresses of memory contents, memory power and monitors are never touched | `transport::I2cAddress` |
+| Addresses of memory contents, memory power and monitors are never touched. The bus decides which rules apply, not the data file | `transport::I2cAddress` |
+| After the release nothing is sent until the session resumes | `session::Session` |
 | A driver reaches only the chip it was opened for | the transport has one fixed address |
 | Nothing writes flash or other permanent memory | shared driver suite |
 
@@ -88,7 +92,7 @@ parameters of that protocol. It never contains packets. See `devices/` for examp
 | `[match.hid]` | `vendor`, `product`, optionally `interface`, `usage-page`, `usage` |
 | `[match.gpu-i2c]` | The four PCI IDs, `adapter` and `address` |
 | `[match.memory]` | `part-prefix` and `base-address`, the address in slot 0 |
-| `[[cooling]]` | `channel`, `name`, `role`, optionally `min-percent`, `zero-rpm` with `evidence` |
+| `[[cooling]]` | `channel`, `name`, `role`, optionally `ask`, `min-percent`, `zero-rpm` with `evidence` |
 | `[protocol-params]` | Parameters, defined by the driver |
 
 Unknown keys are errors. `glint check <file>` reads a file the way the daemon does.

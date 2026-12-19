@@ -20,35 +20,42 @@ channel = 0
 name = "pump"
 role = "pump"
 
+# A port can also drive a pump, so glint asks what is plugged in.
 [[cooling]]
 channel = 1
 name = "fan 1"
 role = "fan"
+ask = true
 
 [[cooling]]
 channel = 2
 name = "fan 2"
 role = "fan"
+ask = true
 
 [[cooling]]
 channel = 3
 name = "fan 3"
 role = "fan"
+ask = true
 
 [[cooling]]
 channel = 4
 name = "fan 4"
 role = "fan"
+ask = true
 
 [[cooling]]
 channel = 5
 name = "fan 5"
 role = "fan"
+ask = true
 
 [[cooling]]
 channel = 6
 name = "fan 6"
 role = "fan"
+ask = true
 
 [protocol-params]
 packet-size = 64

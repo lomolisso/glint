@@ -49,6 +49,8 @@ pub struct Driver {
     pub release: ReleaseKind,
     /// Whether the driver can control fans or pumps.
     pub cooling: bool,
+    /// A known risk the user must accept by enabling the device, even if it is verified.
+    pub risk: Option<&'static str>,
     pub open: Open,
     /// Checks a data file against the driver's parameters, see [`crate::data::check`].
     pub check: fn(&str) -> std::result::Result<(), String>,
@@ -151,6 +153,7 @@ pub struct Rpm {
     pub rpm: u16,
 }
 
+/// Reached only through [`crate::session::Session`], which applies the limits.
 pub trait Cooling {
     /// Channels that are not listed keep their speed.
     fn set_duties(&mut self, duties: &[Duty]) -> Result<()>;
@@ -196,7 +199,20 @@ pub struct PanelStats {
     pub watts: u16,
 }
 
+/// What a panel shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PanelSettings {
+    pub on: bool,
+    /// Number of the built-in layout. The driver refuses one that would need an upload.
+    pub layout: u8,
+    /// Which values take turns, in the order of the fields of [`PanelStats`].
+    pub shown: [bool; 8],
+    /// Seconds per value.
+    pub interval: u8,
+}
+
 /// A screen that can only show built-in layouts without writing flash.
 pub trait Panel {
+    fn configure(&mut self, settings: &PanelSettings) -> Result<()>;
     fn show_stats(&mut self, stats: &PanelStats) -> Result<()>;
 }

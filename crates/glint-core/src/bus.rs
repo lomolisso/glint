@@ -11,6 +11,9 @@ use crate::transport::{I2cAddress, I2cBus};
 /// First SPD address, where memory slot 0 answers.
 const SPD_BASE: u8 = 0x50;
 
+/// PCI base class of graphics cards.
+pub const DISPLAY_CLASS: u8 = 0x03;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PciId {
     pub vendor: u16,
@@ -34,11 +37,14 @@ pub enum Found {
         /// Serial number or USB path, to find the device again. Log at `debug` only.
         unique: String,
     },
+    /// Only for adapters of a graphics card. Anything else is not reported this way.
     GpuI2c {
         node: PathBuf,
         /// Name of the adapter in sysfs.
         adapter: String,
         pci: PciId,
+        /// PCI base class of the parent device, checked against [`DISPLAY_CLASS`].
+        class: u8,
     },
     Memory {
         /// The adapter that carries the module.
@@ -55,6 +61,16 @@ impl Found {
             Found::Hid { node, .. } | Found::GpuI2c { node, .. } | Found::Memory { node, .. } => {
                 node
             }
+        }
+    }
+
+    /// The bus this device is really on, whatever a data file claims. An adapter that is not part
+    /// of a graphics card gets the rules of the memory bus.
+    pub fn i2c_bus(&self) -> Option<I2cBus> {
+        match self {
+            Found::Hid { .. } => None,
+            Found::GpuI2c { class, .. } if *class == DISPLAY_CLASS => Some(I2cBus::Gpu),
+            Found::GpuI2c { .. } | Found::Memory { .. } => Some(I2cBus::Smbus),
         }
     }
 }
@@ -127,7 +143,15 @@ impl Match {
                     && fits(&m.usage_page, usage_page)
                     && fits(&m.usage, usage)
             }
-            (Match::GpuI2c(m), Found::GpuI2c { adapter, pci, .. }) => {
+            (
+                Match::GpuI2c(m),
+                Found::GpuI2c {
+                    adapter,
+                    pci,
+                    class,
+                    ..
+                },
+            ) => {
                 let wanted = PciId {
                     vendor: m.vendor,
                     device: m.device,
@@ -135,7 +159,7 @@ impl Match {
                     subdevice: m.subdevice,
                 };
                 let name = adapter.split(" at ").next().unwrap_or(adapter);
-                wanted == *pci && m.adapter == name
+                *class == DISPLAY_CLASS && wanted == *pci && m.adapter == name
             }
             (Match::Memory(m), Found::Memory { part, .. }) => part.starts_with(&m.part_prefix),
             _ => false,
@@ -164,8 +188,11 @@ impl Match {
     /// The I2C address for `found`, after the deny list. `None` for HID.
     pub fn address(&self, found: &Found) -> Result<Option<I2cAddress>, TransportError> {
         match (self, found) {
-            (Match::Hid(_), _) => Ok(None),
-            (Match::GpuI2c(m), _) => I2cAddress::new(I2cBus::Gpu, m.address).map(Some),
+            (Match::Hid(_), Found::Hid { .. }) => Ok(None),
+            (Match::GpuI2c(m), Found::GpuI2c { .. }) => {
+                let bus = found.i2c_bus().ok_or(TransportError::Denied)?;
+                I2cAddress::new(bus, m.address).map(Some)
+            }
             (Match::Memory(m), Found::Memory { spd_address, .. }) => {
                 let slot = spd_address
                     .checked_sub(SPD_BASE)
@@ -174,7 +201,7 @@ impl Match {
                 let address = m.base_address.checked_add(slot);
                 I2cAddress::new(I2cBus::Smbus, address.ok_or(TransportError::Denied)?).map(Some)
             }
-            (Match::Memory(_), _) => Err(TransportError::Denied),
+            _ => Err(TransportError::Denied),
         }
     }
 
@@ -266,10 +293,43 @@ mod tests {
                 subvendor: 0x1458,
                 subdevice: 0x40c0,
             },
+            class: DISPLAY_CLASS,
         };
         assert!(m.matches(&found("NVIDIA i2c adapter 1 at 1:00.0")));
         assert!(!m.matches(&found("NVIDIA i2c adapter 10 at 1:00.0")));
         assert!(!m.matches(&found("NVIDIA i2c adapter 2 at 1:00.0")));
+    }
+
+    #[test]
+    fn a_file_cannot_pass_the_memory_bus_off_as_a_gpu() {
+        let pci = PciId {
+            vendor: 0x8086,
+            device: 0x7a23,
+            subvendor: 0x1462,
+            subdevice: 0x7d91,
+        };
+        let smbus = Found::GpuI2c {
+            node: "/dev/null".into(),
+            adapter: "SMBus I801 adapter at efa0".into(),
+            pci,
+            class: 0x0c,
+        };
+        for address in [0x31, 0x36, 0x48, 0x4f, 0x50] {
+            let m = Match::GpuI2c(GpuI2cMatch {
+                vendor: pci.vendor,
+                device: pci.device,
+                subvendor: pci.subvendor,
+                subdevice: pci.subdevice,
+                adapter: "SMBus I801 adapter".into(),
+                address,
+            });
+            assert!(!m.matches(&smbus));
+            assert_eq!(
+                m.address(&smbus),
+                Err(TransportError::Denied),
+                "{address:#x}"
+            );
+        }
     }
 
     #[test]

@@ -45,7 +45,7 @@ pub trait I2cIo: Send {
 }
 
 /// The kind of I2C bus, which decides what is denied on it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum I2cBus {
     /// The bus with the memory modules.
     Smbus,
@@ -54,8 +54,11 @@ pub enum I2cBus {
 }
 
 /// An address that passed the deny list. No data file can get around it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct I2cAddress(u8);
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct I2cAddress {
+    bus: I2cBus,
+    address: u8,
+}
 
 impl I2cAddress {
     pub fn new(bus: I2cBus, address: u8) -> Result<Self> {
@@ -68,11 +71,15 @@ impl I2cAddress {
         if denied || !(0x08..=0x77).contains(&address) {
             return Err(TransportError::Denied);
         }
-        Ok(Self(address))
+        Ok(Self { bus, address })
     }
 
     pub fn get(self) -> u8 {
-        self.0
+        self.address
+    }
+
+    pub fn bus(self) -> I2cBus {
+        self.bus
     }
 }
 
@@ -82,8 +89,12 @@ pub enum Io {
     I2c(Box<dyn I2cIo>),
 }
 
-/// Opens the real device. `address` is set for devices on I2C.
+/// Opens the real device. `address` is set for devices on I2C and must have been checked for the
+/// bus the device is on.
 pub fn open(found: &Found, address: Option<I2cAddress>) -> Result<Io> {
+    if found.i2c_bus() != address.map(I2cAddress::bus) {
+        return Err(TransportError::Denied);
+    }
     match (found, address) {
         (Found::Hid { node, .. }, None) => hidraw::open(node).map(Io::Hid),
         (Found::GpuI2c { node, .. } | Found::Memory { node, .. }, Some(address)) => {
@@ -115,6 +126,18 @@ mod tests {
                 "{address:#x}"
             );
         }
+    }
+
+    #[test]
+    fn an_address_for_another_bus_is_not_opened() {
+        let module = Found::Memory {
+            node: "/nonexistent".into(),
+            spd_address: 0x50,
+            part: "X".into(),
+        };
+        let gpu = I2cAddress::new(I2cBus::Gpu, 0x48).unwrap();
+        assert_eq!(open(&module, Some(gpu)).err(), Some(TransportError::Denied));
+        assert_eq!(open(&module, None).err(), Some(TransportError::Denied));
     }
 
     #[test]
