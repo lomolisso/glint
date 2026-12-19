@@ -1,6 +1,11 @@
 //! Temperature sources of the computer. Device sensors reach the controller from their drivers.
 
+use std::fs;
+use std::path::{Path, PathBuf};
+
 use glint_core::{Celsius, TempKind};
+use nvml_wrapper::Nvml;
+use nvml_wrapper::enum_wrappers::device::TemperatureSensor;
 use serde::{Deserialize, Serialize};
 
 /// Where a temperature comes from, as written in the configuration.
@@ -9,7 +14,8 @@ use serde::{Deserialize, Serialize};
 pub enum SourceId {
     /// A sensor of a glint device.
     Device { device: String, sensor: u8 },
-    /// A sensor of the kernel, by driver name and label.
+    /// A sensor of the kernel, by driver name and label. A sensor without a label is called after
+    /// its file, such as `temp1`. If several sensors match, the hottest counts.
     Hwmon {
         driver: String,
         label: String,
@@ -20,12 +26,189 @@ pub enum SourceId {
 }
 
 /// Reads hwmon and NVIDIA sources. Blocks, so only the cooling thread uses it.
-#[derive(Debug, Default)]
-pub struct Reader {}
+pub struct Reader {
+    sys: PathBuf,
+    nvml: Option<Nvml>,
+}
+
+impl Default for Reader {
+    fn default() -> Self {
+        Self::new("/sys")
+    }
+}
 
 impl Reader {
+    /// `sys` is `/sys` outside of tests.
+    pub fn new(sys: impl Into<PathBuf>) -> Self {
+        Self {
+            sys: sys.into(),
+            nvml: None,
+        }
+    }
+
     /// A missing sensor, a read error and an implausible value are all errors.
-    pub fn read(&mut self, _source: &SourceId) -> Result<Celsius, String> {
-        Err("temperature sources are not implemented yet".into())
+    pub fn read(&mut self, source: &SourceId) -> Result<Celsius, String> {
+        match source {
+            SourceId::Device { device, .. } => Err(format!("`{device}` is read by its own thread")),
+            SourceId::Hwmon {
+                driver,
+                label,
+                kind,
+            } => self.hwmon(driver, label, *kind),
+            SourceId::Nvidia { index } => self.nvidia(*index),
+        }
+    }
+
+    /// Looks the sensor up every time, because hwmon numbers change when drivers load.
+    fn hwmon(&self, driver: &str, label: &str, kind: TempKind) -> Result<Celsius, String> {
+        let mut found = Vec::new();
+        for chip in list(&self.sys.join("class/hwmon"))? {
+            if text(&chip.join("name")).is_ok_and(|name| name == driver) {
+                for file in list(&chip)? {
+                    let Some(sensor) = sensor_name(&file) else {
+                        continue;
+                    };
+                    let own = text(&chip.join(format!("{sensor}_label")));
+                    if own.as_deref().unwrap_or(sensor) == label {
+                        found.push(read_sensor(&chip, sensor, kind)?);
+                    }
+                }
+            }
+        }
+        hottest(found).ok_or_else(|| format!("no sensor `{label}` of driver `{driver}`"))
+    }
+
+    fn nvidia(&mut self, index: u32) -> Result<Celsius, String> {
+        let nvml = match &mut self.nvml {
+            Some(nvml) => nvml,
+            none => none.insert(Nvml::init().map_err(|e| e.to_string())?),
+        };
+        let value = nvml
+            .device_by_index(index)
+            .and_then(|gpu| gpu.temperature(TemperatureSensor::Gpu));
+        if value.is_err() {
+            // Start over next time, the driver may have been reloaded.
+            self.nvml = None;
+        }
+        let value = value.map_err(|e| e.to_string())?;
+        Celsius::new(TempKind::Gpu, f64::from(value)).map_err(|e| e.to_string())
+    }
+}
+
+pub(crate) fn hottest(temperatures: impl IntoIterator<Item = Celsius>) -> Option<Celsius> {
+    temperatures
+        .into_iter()
+        .reduce(|a, b| if b > a { b } else { a })
+}
+
+/// `temp1` for the file `temp1_input`.
+fn sensor_name(file: &Path) -> Option<&str> {
+    let sensor = file.file_name()?.to_str()?.strip_suffix("_input")?;
+    sensor.starts_with("temp").then_some(sensor)
+}
+
+fn read_sensor(chip: &Path, sensor: &str, kind: TempKind) -> Result<Celsius, String> {
+    if text(&chip.join(format!("{sensor}_fault"))).is_ok_and(|fault| fault != "0") {
+        return Err(format!("{}: {sensor} reports a fault", chip.display()));
+    }
+    let input = chip.join(format!("{sensor}_input"));
+    let millidegrees: f64 = text(&input)?
+        .parse()
+        .map_err(|e| format!("{}: {e}", input.display()))?;
+    Celsius::new(kind, millidegrees / 1000.0).map_err(|e| e.to_string())
+}
+
+fn list(dir: &Path) -> Result<Vec<PathBuf>, String> {
+    let entries = fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    Ok(entries.flatten().map(|e| e.path()).collect())
+}
+
+fn text(path: &Path) -> Result<String, String> {
+    let text = fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(text.trim().into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Sys(tempfile::TempDir);
+
+    impl Sys {
+        fn new() -> Self {
+            Self(tempfile::tempdir().unwrap())
+        }
+
+        fn write(&self, chip: &str, file: &str, value: &str) {
+            let dir = self.0.path().join("class/hwmon").join(chip);
+            fs::create_dir_all(&dir).unwrap();
+            fs::write(dir.join(file), format!("{value}\n")).unwrap();
+        }
+
+        fn read(&self, driver: &str, label: &str, kind: TempKind) -> Result<f64, String> {
+            let source = SourceId::Hwmon {
+                driver: driver.into(),
+                label: label.into(),
+                kind,
+            };
+            let value = Reader::new(self.0.path()).read(&source);
+            value.map(Celsius::get)
+        }
+    }
+
+    #[test]
+    fn hwmon_is_found_by_name_and_label() {
+        let sys = Sys::new();
+        let package = |sys: &Sys| sys.read("coretemp", "Package id 0", TempKind::Cpu);
+        assert!(package(&sys).is_err(), "no hwmon at all");
+        sys.write("hwmon0", "name", "nvme");
+        sys.write("hwmon0", "temp1_input", "30850");
+        assert!(package(&sys).unwrap_err().contains("coretemp"));
+        sys.write("hwmon7", "name", "coretemp");
+        sys.write("hwmon7", "temp1_label", "Package id 0");
+        sys.write("hwmon7", "temp1_input", "51000");
+        sys.write("hwmon7", "temp2_label", "Core 0");
+        sys.write("hwmon7", "temp2_input", "48000");
+        assert_eq!(package(&sys), Ok(51.0));
+
+        // The same sensor under another number, as after a restart.
+        let class = sys.0.path().join("class/hwmon");
+        fs::rename(class.join("hwmon7"), class.join("hwmon3")).unwrap();
+        assert_eq!(package(&sys), Ok(51.0));
+        fs::remove_file(class.join("hwmon3/temp1_input")).unwrap();
+        assert!(package(&sys).is_err());
+    }
+
+    #[test]
+    fn the_hottest_of_equal_sensors_counts_and_all_must_read() {
+        let sys = Sys::new();
+        for (chip, value) in [
+            ("hwmon2", "38250"),
+            ("hwmon3", "41000"),
+            ("hwmon4", "39000"),
+        ] {
+            sys.write(chip, "name", "spd5118");
+            sys.write(chip, "temp1_input", value);
+        }
+        let memory = || sys.read("spd5118", "temp1", TempKind::Memory);
+        assert_eq!(memory(), Ok(41.0));
+        sys.write("hwmon4", "temp1_input", "0");
+        assert!(memory().is_err());
+    }
+
+    #[test]
+    fn bad_hwmon_values_are_errors() {
+        let sys = Sys::new();
+        sys.write("hwmon0", "name", "k10temp");
+        for bad in ["", "hot", "nan", "0", "-5000", "121000"] {
+            sys.write("hwmon0", "temp1_input", bad);
+            let value = sys.read("k10temp", "temp1", TempKind::Cpu);
+            assert!(value.is_err(), "{bad}");
+        }
+        sys.write("hwmon0", "temp1_input", "50000");
+        sys.write("hwmon0", "temp1_fault", "0");
+        assert_eq!(sys.read("k10temp", "temp1", TempKind::Cpu), Ok(50.0));
+        sys.write("hwmon0", "temp1_fault", "1");
+        assert!(sys.read("k10temp", "temp1", TempKind::Cpu).is_err());
     }
 }
