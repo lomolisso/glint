@@ -269,6 +269,17 @@ fn segments(jpeg: &[u8], marker: u8) -> Vec<u8> {
     }
 }
 
+#[test]
+fn colors_survive_the_encoder() {
+    for color in [[255, 0, 0], [0, 255, 0], [0, 0, 255], [40, 90, 200]] {
+        let jpeg = wire::jpeg(&color.repeat(480 * 480), 480).unwrap();
+        let picture = image::load_from_memory(&jpeg).unwrap().into_rgb8();
+        let shown = picture.get_pixel(240, 240).0;
+        let near = color.iter().zip(shown).all(|(a, b)| a.abs_diff(b) <= 3);
+        assert!(near, "{color:?} became {shown:?}");
+    }
+}
+
 /// Size, baseline, 4:2:0, quality 75, Huffman tables and no JFIF header.
 /// The pixels differ, because the encoders round differently.
 #[test]

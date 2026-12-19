@@ -45,6 +45,8 @@ struct Model {
     open: [Option<u8>; 2],
     /// Data of the last read, which the Core XT repeats in every other reply.
     stale: Vec<u8>,
+    /// Answer 03 to mode and firmware commands too, outside of software mode.
+    strict: bool,
 }
 
 impl Model {
@@ -55,6 +57,7 @@ impl Model {
             software: false,
             open: [None; 2],
             stale: Vec::new(),
+            strict: false,
         }
     }
 
@@ -98,6 +101,7 @@ impl Model {
             panic!("not a request: {request}");
         };
         let mut ok = true;
+        let software = self.software;
         let mut answer = vec![0; self.size];
         if self.size == 384 && !self.stale.is_empty() {
             answer[3..].copy_from_slice(&self.stale);
@@ -120,9 +124,10 @@ impl Model {
             [0x14, ..] | [0x15, 0x01, ..] => {}
             _ => panic!("unknown request: {request}"),
         }
-        let always = matches!(command[0], 0x01 | 0x02);
+        // What a hub answers to these after a silence was never recorded, so both are tested.
+        let always = matches!(command[0], 0x01 | 0x02) && !self.strict;
         answer[1] = command[0];
-        answer[2] = if ok && (self.software || always) { 0 } else { 3 };
+        answer[2] = if ok && (software || always) { 0 } else { 3 };
         Some(answer)
     }
 
@@ -667,7 +672,10 @@ mod behavior {
     /// Status 03: the hub went back to its own speeds after a silence.
     #[test]
     fn nothing_works_after_the_hub_left_software_mode() {
-        for (file, mut model) in [(CORE, Model::core()), (XT, Model::xt())] {
+        let models = [(CORE, Model::core as fn() -> Model), (XT, Model::xt)];
+        let cases = models.iter().flat_map(|m| [(m.0, m.1(), false), (m.0, m.1(), true)]);
+        for (file, mut model, strict) in cases {
+            model.strict = strict;
             let left = Arc::new(AtomicBool::new(false));
             let switch = left.clone();
             let fake = Fake::model(move |request| {

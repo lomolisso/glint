@@ -99,6 +99,20 @@ mod tests {
         );
     }
 
+    /// Each would otherwise send its commands to the other chip.
+    #[test]
+    fn gpu_protocols_are_tied_to_their_address() {
+        for (_, text) in shipped().filter(|(_, text)| text.contains("[match.gpu-i2c]")) {
+            let other = if text.contains("address = 0x71") {
+                text.replace("address = 0x71", "address = 0x61")
+            } else {
+                text.replace("address = 0x61", "address = 0x71")
+            };
+            let error = glint_core::data::lint(&other, DRIVERS).err().unwrap();
+            assert!(error.contains("is at address"), "{error}");
+        }
+    }
+
     #[test]
     fn protocol_names_are_unique() {
         let names: HashSet<_> = DRIVERS.iter().map(|d| d.protocol).collect();

@@ -21,7 +21,7 @@ pub const DRIVER: Driver = Driver {
          Linux, once for good.",
     ),
     open: Open::I2c(open),
-    check: data::check::<Params>,
+    check: data::check_at::<Params, 0x71>,
     schema: data::schema::<Params>,
 };
 

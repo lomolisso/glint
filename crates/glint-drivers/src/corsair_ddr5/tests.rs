@@ -227,6 +227,17 @@ fn other_modules_are_refused() {
     start(&module_with(info, checksum), FILE);
 }
 
+/// Anything else on the memory bus must not get a single write.
+#[test]
+fn only_known_controllers_are_accepted() {
+    for a in 0..=u8::MAX {
+        for b in 0..=u8::MAX {
+            let known = [0x1a, 0x1b, 0x1c].contains(&a) && [0x01, 0x03, 0x04].contains(&b);
+            assert_eq!(wire::is_controller([a, b]), known, "{a:02x} {b:02x}");
+        }
+    }
+}
+
 #[test]
 fn identification_is_tried_three_times() {
     let fake = module().fail_at(0);

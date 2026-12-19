@@ -486,6 +486,7 @@ name = "glint-drivers"
 version = "0.1.0"
 dependencies = [
  "glint-core",
+ "image",
  "include_dir",
  "jpeg-encoder",
  "proptest",

@@ -34,7 +34,10 @@ struct Chip(LinuxI2CDevice);
 impl Chip {
     /// One `I2C_RDWR` call with one message, to the address given to `open`.
     fn transfer(&mut self, message: LinuxI2CMessage<'_>) -> Result<()> {
-        self.0.transfer(&mut [message]).map(drop).map_err(error)
+        match self.0.transfer(&mut [message]).map_err(error)? {
+            1 => Ok(()),
+            _ => Err(TransportError::Io(Errno::EIO as i32)),
+        }
     }
 }
 
@@ -49,6 +52,7 @@ impl I2cIo for Chip {
 
     fn write_block(&mut self, register: u8, data: &[u8]) -> Result<()> {
         limit(data.len(), MAX_BLOCK)?;
+        // SMBus block write: the length goes over the wire too, unlike `smbus_write_i2c_block_data`.
         self.0.smbus_write_block_data(register, data).map_err(error)
     }
 

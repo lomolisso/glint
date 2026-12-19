@@ -108,6 +108,20 @@ pub fn check<P: Params>(text: &str) -> Result<(), String> {
     params::<P>(text).map(drop)
 }
 
+/// For [`Driver::check`] of a protocol whose chip always has the same I2C address. A file with
+/// another address would send the protocol to a different chip.
+pub fn check_at<P: Params, const ADDRESS: u8>(text: &str) -> Result<(), String> {
+    check::<P>(text)?;
+    let info: DeviceInfo = toml::from_str(text).map_err(|e| e.to_string())?;
+    match info.r#match {
+        Match::GpuI2c(m) if m.address != ADDRESS => Err(format!(
+            "`{}` is at address {ADDRESS:#04x}, not {:#04x}",
+            info.protocol, m.address
+        )),
+        _ => Ok(()),
+    }
+}
+
 /// For [`Driver::schema`].
 pub fn schema<P: Params>() -> schemars::Schema {
     schemars::schema_for!(DeviceFile<P>)

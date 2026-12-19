@@ -1,5 +1,6 @@
 //! Temperature sources of the computer. Device sensors reach the controller from their drivers.
 
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -29,6 +30,8 @@ pub enum SourceId {
 pub struct Reader {
     sys: PathBuf,
     nvml: Option<Nvml>,
+    /// The most sensors that ever matched a source.
+    matched: HashMap<SourceId, usize>,
 }
 
 impl Default for Reader {
@@ -43,6 +46,7 @@ impl Reader {
         Self {
             sys: sys.into(),
             nvml: None,
+            matched: HashMap::new(),
         }
     }
 
@@ -54,13 +58,23 @@ impl Reader {
                 driver,
                 label,
                 kind,
-            } => self.hwmon(driver, label, *kind),
+            } => {
+                let found = self.hwmon(driver, label, *kind)?;
+                let most = self.matched.entry(source.clone()).or_default();
+                *most = found.len().max(*most);
+                if found.len() < *most {
+                    // The lost one may be the hottest.
+                    let (found, most) = (found.len(), *most);
+                    return Err(format!("{found} of {most} sensors `{label}` of `{driver}`"));
+                }
+                hottest(found).ok_or_else(|| format!("no sensor `{label}` of driver `{driver}`"))
+            }
             SourceId::Nvidia { index } => self.nvidia(*index),
         }
     }
 
     /// Looks the sensor up every time, because hwmon numbers change when drivers load.
-    fn hwmon(&self, driver: &str, label: &str, kind: TempKind) -> Result<Celsius, String> {
+    fn hwmon(&self, driver: &str, label: &str, kind: TempKind) -> Result<Vec<Celsius>, String> {
         let mut found = Vec::new();
         for chip in list(&self.sys.join("class/hwmon"))? {
             if text(&chip.join("name")).is_ok_and(|name| name == driver) {
@@ -75,7 +89,7 @@ impl Reader {
                 }
             }
         }
-        hottest(found).ok_or_else(|| format!("no sensor `{label}` of driver `{driver}`"))
+        Ok(found)
     }
 
     fn nvidia(&mut self, index: u32) -> Result<Celsius, String> {
@@ -194,6 +208,33 @@ mod tests {
         assert_eq!(memory(), Ok(41.0));
         sys.write("hwmon4", "temp1_input", "0");
         assert!(memory().is_err());
+    }
+
+    /// Going on with the rest would lower the reading.
+    #[test]
+    fn a_vanished_sensor_is_an_error_until_it_is_back() {
+        let sys = Sys::new();
+        for (chip, value) in [("hwmon2", "85000"), ("hwmon3", "40000")] {
+            sys.write(chip, "name", "spd5118");
+            sys.write(chip, "temp1_input", value);
+        }
+        let source = SourceId::Hwmon {
+            driver: "spd5118".into(),
+            label: "temp1".into(),
+            kind: TempKind::Memory,
+        };
+        let mut reader = Reader::new(sys.0.path());
+        let mut read = || reader.read(&source).map(Celsius::get);
+        assert_eq!(read(), Ok(85.0));
+        let hot = sys.0.path().join("class/hwmon/hwmon2");
+        fs::remove_dir_all(&hot).unwrap();
+        assert!(read().is_err());
+        assert!(read().is_err(), "still missing");
+        sys.write("hwmon2", "name", "spd5118");
+        sys.write("hwmon2", "temp1_input", "80000");
+        assert_eq!(read(), Ok(80.0));
+        fs::remove_file(hot.join("name")).unwrap();
+        assert!(read().is_err());
     }
 
     #[test]

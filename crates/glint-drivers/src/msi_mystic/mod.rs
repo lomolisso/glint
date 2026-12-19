@@ -21,7 +21,10 @@ pub const DRIVER: Driver = Driver {
     probe: Probe::Read,
     release: ReleaseKind::Snapshot,
     cooling: false,
-    risk: None,
+    risk: Some(
+        "OpenRGB warns that early versions of its code for this controller family could damage \
+         boards it was not tested on.",
+    ),
     open: Open::Hid(open),
     check: data::check::<Params>,
     schema: data::schema::<Params>,

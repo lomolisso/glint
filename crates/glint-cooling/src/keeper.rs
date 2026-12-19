@@ -245,7 +245,7 @@ mod tests {
             channel: 0,
             name: "channel 0".into(),
         }];
-        for still in [speeds([0, 0, 0]), vec![]] {
+        for still in [speeds([0, 0, 0]), speeds([0, 900, 900]), vec![]] {
             let now = Instant::now();
             let mut keeper = running(now, [60, 30, 40]);
             for _ in 1..STALL_READINGS {

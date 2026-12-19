@@ -60,9 +60,16 @@ pub fn packet(packet_size: usize, command: &[u8], data: &[u8]) -> Option<Vec<u8>
 }
 
 /// Whether a reply belongs to the command and reports success. Status 03 means that the hub left
-/// software mode by itself. Its data is stale then.
+/// software mode by itself, and its data is stale then. Mode and firmware commands work in both
+/// modes, so 03 must not stop the way back. The next command after a mode change demands 00.
 pub fn accepted(reply: &[u8], command: &[u8]) -> bool {
-    matches!(reply, [0, echo, 0, ..] if command.first() == Some(echo))
+    match reply {
+        [0, echo, status, ..] if command.first() == Some(echo) => match command {
+            [0x01 | 0x02, ..] => matches!(status, 0 | 3),
+            _ => *status == 0,
+        },
+        _ => false,
+    }
 }
 
 /// Puts length and type in front of data that is written to an endpoint.

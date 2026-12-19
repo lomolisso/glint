@@ -20,7 +20,7 @@ pub const DRIVER: Driver = Driver {
     cooling: false,
     risk: None,
     open: Open::I2c(open),
-    check: data::check::<Params>,
+    check: data::check_at::<Params, 0x61>,
     schema: data::schema::<Params>,
 };
 

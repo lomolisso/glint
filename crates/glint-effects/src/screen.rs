@@ -21,6 +21,8 @@ const MAX_SIDE: u32 = 4096;
 const MAX_FRAMES: usize = 300;
 /// Memory for decoding one frame.
 const MAX_ALLOC: u64 = 256 << 20;
+/// Pixels of all frames before scaling, to keep loading under some ten seconds.
+const MAX_PIXELS: u64 = 1 << 30;
 /// For animation frames without a delay, as in OpenLinkHub.
 const NO_DELAY: Duration = Duration::from_millis(100);
 /// How often a still picture is sent again. It is not known how long a screen keeps one.
@@ -61,6 +63,10 @@ impl Clip {
         }
         let mut decoder = GifDecoder::new(Cursor::new(file))?;
         decoder.set_limits(limits)?;
+        let (wide, high) = decoder.dimensions();
+        if u64::from(wide) * u64::from(high) * count as u64 > MAX_PIXELS {
+            return Err(format!("{count} frames of {wide}x{high} are too much to load").into());
+        }
         let mut frames = Vec::with_capacity(count);
         for frame in decoder.into_frames() {
             let frame = frame?;
