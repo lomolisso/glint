@@ -6,9 +6,15 @@
 pub(crate) mod tests;
 pub mod wire;
 
+use std::time::Duration;
+
 use glint_core::data;
+use glint_core::device::{Lighting, Zone};
 use glint_core::transport::HidIo;
-use glint_core::{Device, DeviceError, Driver, Open, Probe, ReleaseKind};
+use glint_core::{Device, DeviceError, Driver, Info, Open, Probe, ReleaseKind, Rgb};
+
+/// Pause between two color reports, as in OpenRGB.
+const COLORS_GAP: Duration = Duration::from_millis(13);
 
 pub const DRIVER: Driver = Driver {
     protocol: "msi-mystic-185",
@@ -48,6 +54,9 @@ impl data::Params for Params {
         if self.jrgb_slot.is_some_and(|slot| slot > 10) {
             return Err("`jrgb-slot` must be 0 to 10".into());
         }
+        if self.jrgb_slot.is_some_and(|slot| slot < self.onboard_leds) {
+            return Err("`jrgb-slot` is taken by an onboard LED".into());
+        }
         let unique: std::collections::HashSet<_> = self.headers.iter().collect();
         if unique.len() != self.headers.len() {
             return Err("`headers` lists a header twice".into());
@@ -56,6 +65,115 @@ impl data::Params for Params {
     }
 }
 
-fn open(_io: Box<dyn HidIo>, _file: &str) -> Result<Box<dyn Device>, DeviceError> {
-    Err(DeviceError::NotImplemented)
+impl Params {
+    /// In wire order. A header counts as full, since nothing tells how many LEDs it has.
+    fn zones(&self) -> Vec<Zone> {
+        let zone = |name: &str, leds: u8| Zone {
+            name: name.into(),
+            leds: leds.into(),
+        };
+        let mut zones = Vec::new();
+        for header in &self.headers {
+            let name = match header {
+                Header::Jrainbow1 => "jrainbow1",
+                Header::Jrainbow2 => "jrainbow2",
+                Header::Jrainbow3 => "jrainbow3",
+            };
+            zones.push(zone(name, header.max_leds()));
+        }
+        if self.onboard_leds > 0 {
+            zones.push(zone("onboard", self.onboard_leds));
+        }
+        if self.jrgb_slot.is_some() {
+            zones.push(zone("jrgb1", 1));
+        }
+        zones
+    }
+}
+
+struct Board {
+    io: Box<dyn HidIo>,
+    params: Params,
+    /// Whether a color report was sent before, so the next one has to wait.
+    sent_colors: bool,
+}
+
+fn open(io: Box<dyn HidIo>, file: &str) -> Result<Box<dyn Device>, DeviceError> {
+    Ok(Box::new(Board {
+        io,
+        params: data::params(file).map_err(DeviceError::Invalid)?,
+        sent_colors: false,
+    }))
+}
+
+impl Board {
+    /// The only place that sends the state report. It never lets the board save to flash.
+    fn send_state(&mut self, state: &[u8]) -> Result<(), DeviceError> {
+        let mut report: [u8; wire::STATE_LEN] = state
+            .try_into()
+            .ok()
+            .filter(|r: &[u8; wire::STATE_LEN]| r[0] == wire::STATE)
+            .ok_or_else(|| DeviceError::Invalid("not a state of this board".into()))?;
+        report[wire::SAVE_FLAG] = 0;
+        Ok(self.io.set_feature(&report)?)
+    }
+
+    fn send_colors(&mut self, report: &[u8]) -> Result<(), DeviceError> {
+        if self.sent_colors {
+            self.io.pause(COLORS_GAP);
+        }
+        self.sent_colors = true;
+        Ok(self.io.set_feature(report)?)
+    }
+}
+
+impl Device for Board {
+    /// Also the check that the board speaks this protocol: others have reports of another length.
+    fn snapshot(&mut self) -> Result<Option<Vec<u8>>, DeviceError> {
+        // Larger than the report, so that a longer one is noticed.
+        let mut buf = [0; 256];
+        buf[0] = wire::STATE;
+        let length = self.io.get_feature(&mut buf)?;
+        let state = buf.get(..length).unwrap_or(&buf);
+        if state.len() != wire::STATE_LEN || state.first() != Some(&wire::STATE) {
+            return Err(DeviceError::BadReply {
+                command: "read state",
+                got: state.to_vec(),
+            });
+        }
+        let direct = state.get(wire::MASTER_EFFECT) == Some(&wire::DIRECT);
+        Ok((!direct).then(|| state.to_vec()))
+    }
+
+    fn init(&mut self) -> Result<Info, DeviceError> {
+        self.send_state(&wire::direct_mode(&self.params.headers))?;
+        Ok(Info {
+            zones: self.params.zones(),
+            ..Info::default()
+        })
+    }
+
+    fn release(&mut self, snapshot: Option<&[u8]>) -> Result<(), DeviceError> {
+        let snapshot =
+            snapshot.ok_or_else(|| DeviceError::Invalid("no state to restore".into()))?;
+        self.send_state(snapshot)
+    }
+
+    fn lighting(&mut self) -> Option<&mut dyn Lighting> {
+        Some(self)
+    }
+}
+
+impl Lighting for Board {
+    fn set_leds(&mut self, leds: &[Rgb]) -> Result<(), DeviceError> {
+        let expected: usize = self.params.zones().iter().map(|z| z.leds).sum();
+        if leds.len() != expected {
+            let message = format!("{} colors for {expected} LEDs", leds.len());
+            return Err(DeviceError::Invalid(message));
+        }
+        for report in wire::frame(&self.params, leds) {
+            self.send_colors(&report)?;
+        }
+        Ok(())
+    }
 }
