@@ -30,6 +30,11 @@ Each device reports its LEDs as zones, such as a pump ring, one fan or one mothe
 | MSI motherboard | Every LED on the addressable headers |
 | Gigabyte graphics card | 8 colors on each fan ring, one each for front, side and back. Cards without these in their data file have one color |
 
+The rings of a graphics card are visible only while its fans spin, and most cards stop them when they
+are cool. On an RTX 4090 MASTER a pattern stands still in the ring, but each time the fans start it can
+be turned by half a circle. The card decides that, not glint. A pattern that repeats after 4 LEDs always
+looks the same.
+
 ## LED order
 
 An effect runs over one line of LEDs. You decide which LEDs form that line, from any devices, in any

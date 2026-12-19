@@ -18,6 +18,7 @@ adapter = "NVIDIA i2c adapter 1"
 address = 0x71
 
 [protocol-params]
+# Fan 1 is the farthest from the screen, fan 3 the closest.
 rings = 3
 # Seen on a card: front is where the fans are, side is next to the screen, back is opposite the fans.
 areas = [
