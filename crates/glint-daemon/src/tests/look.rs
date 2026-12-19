@@ -65,11 +65,12 @@ fn paint(bench: &mut Bench, lights: &mut Lights) {
 
 #[test]
 fn a_look_lights_what_it_names_and_darkens_the_rest() {
-    let rig = Rig::new(&["toy-hub", "toy-light"]);
+    let rig = Rig::new(&["toy-hub", "toy-light", "toy-card"]);
     let (mut bench, mut lights_loop) = started(&rig);
-    rig.hardware("toy-light").leds = vec![9];
+    rig.hardware("toy-card").leds = vec![9];
     paint(&mut bench, &mut lights_loop);
-    assert_eq!(rig.hardware("toy-light").leds, [9], "no look, no frame");
+    assert_eq!(rig.hardware("toy-light").leds, [64; 3], "a first light");
+    assert_eq!(rig.hardware("toy-card").leds, [9], "keeps its own");
 
     let order = [("toy-hub", "fan"), ("missing", "zone")];
     let look = lights(light("static", &["#010203"], &order));

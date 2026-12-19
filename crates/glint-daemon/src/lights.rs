@@ -18,6 +18,8 @@ use crate::shared::{Shared, led_count};
 /// Time between two frames. Slower devices take the newest one when they are ready.
 const FRAME: Duration = Duration::from_millis(33);
 const IDLE: Duration = Duration::from_millis(500);
+/// Shown until someone sets a first look, where taking control ended the own lights of a device.
+const FIRST_LIGHT: Rgb = Rgb::new(64, 64, 64);
 /// Unchanged frames are sent again this often, so a lost one heals.
 const REFRESH: Duration = Duration::from_secs(5);
 
@@ -93,15 +95,10 @@ impl Lights {
                 next = next.min(due);
             }
         }
-        // Without any look, devices keep what they show.
-        if self.show.is_none() && overrides.is_empty() {
-            return next;
-        }
-
         self.read_temperatures(now);
         let mut frames = match self.show.clone() {
             Some(show) => self.render(now.saturating_duration_since(show.start)),
-            None => BTreeMap::new(),
+            None => self.first_light(),
         };
         for (device, (_, colors)) in overrides {
             frames.insert(device, colors);
@@ -194,6 +191,18 @@ impl Lights {
                 lamp.temperature = temperature(heat, &devices, &mut self.reader, now);
             }
         }
+    }
+
+    /// Devices without a software mode keep the lights they have, so they get nothing.
+    fn first_light(&self) -> BTreeMap<String, Vec<Rgb>> {
+        let command = |s: &&Status| s.device.release.as_deref() == Some("command");
+        let devices = self.devices.values().filter(command);
+        devices
+            .map(|s| {
+                let leds = led_count(&s.device.zones);
+                (s.device.name.clone(), vec![FIRST_LIGHT; leds])
+            })
+            .collect()
     }
 
     /// One frame for every running device with LEDs. LEDs without a light are off.

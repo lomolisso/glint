@@ -3,7 +3,7 @@ source: crates/glint-cli/src/scan.rs
 expression: "text(&devices, false)"
 ---
 DEVICE                                 MODEL                                                 DATA FILE  VERIFICATION  RELEASE
-corsair-commander-core                 Corsair iCUE Commander Core                           shipped    unverified    command
+corsair-commander-core                 Corsair iCUE Commander Core                           shipped    hardware      command
 gigabyte-aorus-rtx-4090-master-lcd     Gigabyte AORUS GeForce RTX 4090 MASTER LCD Edge View  shipped    unverified    none
 gigabyte-aorus-rtx-4090-master         Gigabyte AORUS GeForce RTX 4090 MASTER lights         shipped    unverified    none
 corsair-dominator-platinum-ddr5-slot0  Corsair Dominator Platinum RGB DDR5                   shipped    unverified    none

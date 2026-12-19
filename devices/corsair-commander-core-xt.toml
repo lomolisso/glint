@@ -3,7 +3,7 @@ id = "corsair-commander-core-xt"
 name = "Corsair iCUE Commander Core XT"
 type = "hub"
 protocol = "corsair-hub"
-verification = "unverified"
+verification = "hardware"
 evidence = ["recordings/corsair-commander-core-xt.rec"]
 sources = [
     "OpenLinkHub 08da914 src/devices/ccxt/ccxt.go",

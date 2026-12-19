@@ -4,12 +4,12 @@ expression: questions
 ---
 
 Corsair iCUE Commander Core
-  Name: corsair-commander-core, data file: unverified
+  Name: corsair-commander-core, data file: hardware
   A port without an answer counts as a pump and runs at 100 percent.
   When glint stops, it controls itself again.
 Let glint control it? [y/N]   What is connected to `fan 1`: fan, pump, or nothing? [nothing]   What is connected to `fan 2`: fan, pump, or nothing? [nothing]   What is connected to `fan 3`: fan, pump, or nothing? [nothing]   What is connected to `fan 3`: fan, pump, or nothing? [nothing]   What is connected to `fan 4`: fan, pump, or nothing? [nothing]   What is connected to `fan 5`: fan, pump, or nothing? [nothing]   What is connected to `fan 6`: fan, pump, or nothing? [nothing] 
 Corsair iCUE Commander Core XT
-  Name: corsair-commander-core-xt, data file: unverified
+  Name: corsair-commander-core-xt, data file: hardware
   A port without an answer counts as a pump and runs at 100 percent.
   When glint stops, it controls itself again.
 Let glint control it? [y/N]   What is connected to `fan 1`: fan, pump, or nothing? [nothing]   What is connected to `fan 2`: fan, pump, or nothing? [nothing]   What is connected to `fan 3`: fan, pump, or nothing? [nothing]   What is connected to `fan 4`: fan, pump, or nothing? [nothing]   What is connected to `fan 5`: fan, pump, or nothing? [nothing]   What is connected to `fan 6`: fan, pump, or nothing? [nothing] 

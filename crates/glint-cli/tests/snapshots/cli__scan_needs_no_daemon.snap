@@ -5,7 +5,7 @@ expression: "run(&dir, &[\"scan\", \"--sysfs\", \"sys\"])"
 exit: 0
 --- stdout ---
 DEVICE                 MODEL                                       DATA FILE  VERIFICATION  RELEASE
-corsair-elite-lcd-cap  Corsair LCD cap for Elite Capellix coolers  shipped    unverified    command
+corsair-elite-lcd-cap  Corsair LCD cap for Elite Capellix coolers  shipped    hardware      command
 
 Nothing was sent to any device. `sudo glint setup` chooses which ones to use.
 --- stderr ---

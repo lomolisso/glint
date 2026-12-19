@@ -13,7 +13,7 @@ enabled = true
 etc/config.toml exists and will not be changed. The new one is printed at the end.
 
 Corsair LCD cap for Elite Capellix coolers
-  Name: corsair-elite-lcd-cap, data file: unverified
+  Name: corsair-elite-lcd-cap, data file: hardware
   When glint stops, it controls itself again.
 Let glint control it? [y/N] 
 

@@ -7,7 +7,7 @@ exit: 0
 --- stderr ---
 
 Corsair LCD cap for Elite Capellix coolers
-  Name: corsair-elite-lcd-cap, data file: unverified
+  Name: corsair-elite-lcd-cap, data file: hardware
   When glint stops, it controls itself again.
 Let glint control it? [y/N] 
 Wrote etc/config.toml.

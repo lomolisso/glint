@@ -16,7 +16,8 @@ order = [
 ```
 
 `glint look apply file.toml` shows it. The daemon stores the last look, so it returns after a restart.
-LEDs that no light mentions are off. Until you set a first look, glint sends no colors at all.
+LEDs that no light mentions are off. Until you set a first look, hubs show a dim white, because
+their own effects end when glint takes control. Memory, motherboard and graphics card keep what they show.
 
 ## Zones
 

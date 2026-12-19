@@ -1,8 +1,8 @@
 # First steps
 
 > [!IMPORTANT]
-> All shipped data files are `unverified`: nobody has run a glint driver on the hardware yet. Read
-> [Safety](../guide/safety.md) before you enable a device.
+> Nobody has tried glint on a device that `glint scan` calls `unverified`. Read
+> [Safety](../guide/safety.md) before you enable one.
 
 ## 1. Look for your hardware
 

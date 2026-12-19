@@ -3,7 +3,7 @@ id = "corsair-elite-lcd-cap"
 name = "Corsair LCD cap for Elite Capellix coolers"
 type = "screen"
 protocol = "corsair-lcd"
-verification = "unverified"
+verification = "hardware"
 evidence = ["recordings/corsair-elite-lcd-cap.rec"]
 sources = [
     "OpenLinkHub 08da914 src/devices/cc/cc.go",
