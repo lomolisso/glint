@@ -1,0 +1,25 @@
+[package]
+name = "glint-drivers"
+description = "Device drivers for glint"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+glint-core.workspace = true
+include_dir.workspace = true
+jpeg-encoder.workspace = true
+schemars.workspace = true
+serde.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+glint-core = { workspace = true, features = ["testing"] }
+proptest.workspace = true
+serde_json.workspace = true

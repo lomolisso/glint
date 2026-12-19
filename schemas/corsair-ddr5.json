@@ -1,0 +1,345 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DeviceFile",
+  "description": "A device data file. `P` holds the parameters of its driver.",
+  "type": "object",
+  "properties": {
+    "cooling": {
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/CoolingRule"
+      }
+    },
+    "evidence": {
+      "description": "Recordings in this repo, or links.",
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "string"
+      }
+    },
+    "id": {
+      "description": "Stable name in kebab case, equal to the file name.",
+      "type": "string"
+    },
+    "match": {
+      "$ref": "#/$defs/Match"
+    },
+    "name": {
+      "type": "string"
+    },
+    "protocol": {
+      "type": "string"
+    },
+    "protocol-params": {
+      "$ref": "#/$defs/Params"
+    },
+    "schema": {
+      "description": "Format version, 1.",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "sources": {
+      "description": "Where the IDs and parameters come from.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "type": {
+      "$ref": "#/$defs/DeviceType"
+    },
+    "verification": {
+      "$ref": "#/$defs/Verification",
+      "default": "unverified"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "id",
+    "name",
+    "type",
+    "protocol",
+    "sources",
+    "match",
+    "protocol-params"
+  ],
+  "$defs": {
+    "CoolingRule": {
+      "description": "Role and limits of one cooling channel.",
+      "type": "object",
+      "properties": {
+        "channel": {
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "evidence": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "min-percent": {
+          "description": "Raises the floor of the role. It cannot lower it.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "name": {
+          "type": "string"
+        },
+        "role": {
+          "$ref": "#/$defs/Role",
+          "default": "pump"
+        },
+        "zero-rpm": {
+          "description": "The fan may stop. Needs evidence.",
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "channel",
+        "name"
+      ]
+    },
+    "DeviceType": {
+      "type": "string",
+      "enum": [
+        "hub",
+        "screen",
+        "memory",
+        "gpu",
+        "motherboard"
+      ]
+    },
+    "GpuI2cMatch": {
+      "type": "object",
+      "properties": {
+        "adapter": {
+          "description": "Adapter name without its PCI location, such as `NVIDIA i2c adapter 1`.",
+          "type": "string"
+        },
+        "address": {
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "device": {
+          "type": "integer",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0
+        },
+        "subdevice": {
+          "type": "integer",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0
+        },
+        "subvendor": {
+          "type": "integer",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0
+        },
+        "vendor": {
+          "type": "integer",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "vendor",
+        "device",
+        "subvendor",
+        "subdevice",
+        "adapter",
+        "address"
+      ]
+    },
+    "HidMatch": {
+      "type": "object",
+      "properties": {
+        "interface": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "product": {
+          "type": "integer",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0
+        },
+        "usage": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0
+        },
+        "usage-page": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0
+        },
+        "vendor": {
+          "type": "integer",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "vendor",
+        "product"
+      ]
+    },
+    "Match": {
+      "description": "How to recognize a device.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "hid": {
+              "$ref": "#/$defs/HidMatch"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "hid"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "gpu-i2c": {
+              "$ref": "#/$defs/GpuI2cMatch"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "gpu-i2c"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "memory": {
+              "$ref": "#/$defs/MemoryMatch"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "memory"
+          ]
+        }
+      ]
+    },
+    "MemoryMatch": {
+      "type": "object",
+      "properties": {
+        "base-address": {
+          "description": "Address of the lighting controller in slot 0. The slot number is added to it.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "part-prefix": {
+          "description": "Start of the part number in the module's SPD.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "part-prefix",
+        "base-address"
+      ]
+    },
+    "Params": {
+      "type": "object",
+      "properties": {
+        "leds": {
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "product-ids": {
+          "description": "Product numbers the module may report. Any other module is left alone.",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0
+          }
+        },
+        "reversed": {
+          "description": "Whether the first color on the wire belongs to the last LED.",
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "leds",
+        "reversed",
+        "product-ids"
+      ]
+    },
+    "Role": {
+      "description": "What hangs on a cooling channel. Anything unknown is treated as a pump.",
+      "type": "string",
+      "enum": [
+        "pump",
+        "fan"
+      ]
+    },
+    "Verification": {
+      "description": "How far the file can be trusted.",
+      "oneOf": [
+        {
+          "description": "The author ran it, with a recording as evidence.",
+          "type": "string",
+          "const": "hardware"
+        },
+        {
+          "description": "A user reported it, with a link as evidence.",
+          "type": "string",
+          "const": "community"
+        },
+        {
+          "description": "glint sends the device nothing until the user enables it.",
+          "type": "string",
+          "const": "unverified"
+        }
+      ]
+    }
+  }
+}

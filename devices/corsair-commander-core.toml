@@ -1,0 +1,57 @@
+schema = 1
+id = "corsair-commander-core"
+name = "Corsair iCUE Commander Core"
+type = "hub"
+protocol = "corsair-hub"
+verification = "unverified"
+evidence = ["recordings/corsair-commander-core.rec"]
+sources = [
+    "OpenLinkHub 08da914 src/devices/cc/cc.go",
+    "recording of OpenLinkHub 0.9.7, firmware 2.0.19",
+]
+
+[match.hid]
+vendor = 0x1b1c
+product = 0x0c32
+interface = 0
+
+[[cooling]]
+channel = 0
+name = "pump"
+role = "pump"
+
+[[cooling]]
+channel = 1
+name = "fan 1"
+role = "fan"
+
+[[cooling]]
+channel = 2
+name = "fan 2"
+role = "fan"
+
+[[cooling]]
+channel = 3
+name = "fan 3"
+role = "fan"
+
+[[cooling]]
+channel = 4
+name = "fan 4"
+role = "fan"
+
+[[cooling]]
+channel = 5
+name = "fan 5"
+role = "fan"
+
+[[cooling]]
+channel = 6
+name = "fan 6"
+role = "fan"
+
+[protocol-params]
+packet-size = 64
+first-led-port = "pump"
+cooler-info = true
+restart-led-ports = false

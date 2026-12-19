@@ -1,0 +1,20 @@
+schema = 1
+id = "gigabyte-aorus-rtx-4090-master"
+name = "Gigabyte AORUS GeForce RTX 4090 MASTER lights"
+type = "gpu"
+protocol = "gigabyte-gpu"
+verification = "unverified"
+sources = [
+    "OpenRGB b387c49 GigabyteRGBFusion2GPUControllerDetect.cpp:169",
+    "https://gitlab.com/CalcProgrammer1/OpenRGB/-/issues/2959",
+]
+
+[match.gpu-i2c]
+vendor = 0x10de
+device = 0x2684
+subvendor = 0x1458
+subdevice = 0x40c0
+adapter = "NVIDIA i2c adapter 1"
+address = 0x71
+
+[protocol-params]

@@ -1,0 +1,15 @@
+//! Lighting effects, the LED order across devices, and pictures for screens.
+//! No I/O and no clock: time is passed in.
+
+pub mod effect;
+pub mod layout;
+pub mod screen;
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Error {
+    /// A setting or file that cannot be used.
+    #[error("{0}")]
+    Invalid(String),
+    #[error("not implemented yet")]
+    NotImplemented,
+}

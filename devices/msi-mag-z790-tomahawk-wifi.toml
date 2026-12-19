@@ -1,0 +1,20 @@
+schema = 1
+id = "msi-mag-z790-tomahawk-wifi"
+name = "MSI MAG Z790 TOMAHAWK WIFI"
+type = "motherboard"
+protocol = "msi-mystic-185"
+verification = "unverified"
+sources = [
+    "OpenRGB b387c49 MSIMotherboard185Controller.cpp:337",
+    "https://gitlab.com/CalcProgrammer1/OpenRGB/-/issues/6056",
+]
+
+[match.hid]
+vendor = 0x1462
+product = 0x7d91
+
+[protocol-params]
+onboard-leds = 1
+# Slot 6 is confirmed on a sister board. OpenRGB's table gives slot 1 for this one.
+jrgb-slot = 1
+headers = ["jrainbow1", "jrainbow2", "jrainbow3"]

@@ -1,0 +1,22 @@
+[package]
+name = "glint-effects"
+description = "Lighting effects, LED order and screen content for glint"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+glint-core.workspace = true
+image.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+toml.workspace = true

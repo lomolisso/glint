@@ -1,0 +1,202 @@
+//! What a driver provides: one [`Driver`] entry and a [`Device`] with optional capabilities.
+
+use std::time::Duration;
+
+use crate::error::DeviceError;
+use crate::transport::{HidIo, I2cIo};
+use crate::types::{Celsius, Duty, Frame, Implausible, Rgb, TempKind};
+
+type Result<T> = std::result::Result<T, DeviceError>;
+
+/// How a device gets back to its own stored behavior.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ReleaseKind {
+    /// A fixed sequence, with the reply checked. Required for cooling.
+    Command,
+    /// State read before the first write is written back.
+    Snapshot,
+    /// No known way back. Lighting only: the last colors stay until power off.
+    None,
+}
+
+/// What finding out whether the device answers costs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Probe {
+    /// Nothing is sent.
+    Passive,
+    Read,
+    /// Only after an exact ID match, never as a scan.
+    Writes,
+}
+
+/// Builds a device from its transport and the text of its data file. Must not do any I/O.
+pub type Build<T> = fn(Box<T>, &str) -> Result<Box<dyn Device>>;
+
+/// The bus a driver works on.
+#[derive(Clone, Copy)]
+pub enum Open {
+    Hid(Build<dyn HidIo>),
+    I2c(Build<dyn I2cIo>),
+}
+
+/// Registry entry of a driver.
+#[derive(Clone, Copy)]
+pub struct Driver {
+    /// The name data files use in `protocol`.
+    pub protocol: &'static str,
+    pub probe: Probe,
+    pub release: ReleaseKind,
+    /// Whether the driver can control fans or pumps.
+    pub cooling: bool,
+    pub open: Open,
+    /// Checks a data file against the driver's parameters, see [`crate::data::check`].
+    pub check: fn(&str) -> std::result::Result<(), String>,
+    /// JSON schema of a whole data file, see [`crate::data::schema`].
+    pub schema: fn() -> schemars::Schema,
+}
+
+impl Driver {
+    /// Evaluated at compile time by the registry.
+    pub const fn validated(self) -> Self {
+        assert!(
+            !self.cooling || matches!(self.release, ReleaseKind::Command),
+            "a cooling driver must declare ReleaseKind::Command"
+        );
+        self
+    }
+}
+
+/// A run of LEDs, such as a fan or a header.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Zone {
+    pub name: String,
+    pub leds: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SensorInfo {
+    pub id: u8,
+    pub name: String,
+    pub kind: TempKind,
+}
+
+/// What `init` found.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Info {
+    pub firmware: Option<String>,
+    /// LED zones in wire order.
+    pub zones: Vec<Zone>,
+    /// Cooling channels with something connected.
+    pub cooling: Vec<u8>,
+    pub sensors: Vec<SensorInfo>,
+    /// Width and height of the screen.
+    pub screen: Option<(u16, u16)>,
+}
+
+/// One opened device. Calls block, and one thread owns it.
+pub trait Device: Send {
+    /// For [`ReleaseKind::Snapshot`]: reads the state to restore later. Runs before `init` and
+    /// changes nothing. `None` if the device is already in direct mode.
+    fn snapshot(&mut self) -> Result<Option<Vec<u8>>> {
+        Ok(None)
+    }
+
+    /// Takes control. A cooling driver writes [`Duty::full`] to every channel right after
+    /// entering software mode, before any LED setup. The session releases the device on an error.
+    fn init(&mut self) -> Result<Info>;
+
+    /// Gives control back. Must work on a fresh handle without `init`, after any failed command
+    /// and more than once.
+    fn release(&mut self, snapshot: Option<&[u8]>) -> Result<()>;
+
+    /// How long the device may go without traffic.
+    fn keepalive_every(&self) -> Option<Duration> {
+        None
+    }
+
+    fn keepalive(&mut self) -> Result<()> {
+        Ok(())
+    }
+
+    fn lighting(&mut self) -> Option<&mut dyn Lighting> {
+        None
+    }
+
+    fn cooling(&mut self) -> Option<&mut dyn Cooling> {
+        None
+    }
+
+    fn sensors(&mut self) -> Option<&mut dyn Sensors> {
+        None
+    }
+
+    fn screen(&mut self) -> Option<&mut dyn Screen> {
+        None
+    }
+
+    fn panel(&mut self) -> Option<&mut dyn Panel> {
+        None
+    }
+}
+
+pub trait Lighting {
+    /// Shows one color per LED, all zones of [`Info::zones`] in a row. Volatile only.
+    fn set_leds(&mut self, leds: &[Rgb]) -> Result<()>;
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Rpm {
+    pub channel: u8,
+    pub rpm: u16,
+}
+
+pub trait Cooling {
+    /// Channels that are not listed keep their speed.
+    fn set_duties(&mut self, duties: &[Duty]) -> Result<()>;
+    /// Current speeds. A stopped fan reads 0, never its last value.
+    fn speeds(&mut self) -> Result<Vec<Rpm>>;
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Reading {
+    pub sensor: u8,
+    pub value: std::result::Result<Celsius, Implausible>,
+}
+
+pub trait Sensors {
+    fn temperatures(&mut self) -> Result<Vec<Reading>>;
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ScreenSettings {
+    /// 0 to 100. The driver picks the nearest level the device has.
+    pub brightness: u8,
+    /// Quarter turns, 0 to 3.
+    pub rotation: u8,
+}
+
+/// A screen that takes pictures without writing flash.
+pub trait Screen {
+    fn configure(&mut self, settings: ScreenSettings) -> Result<()>;
+    /// The frame must have the size in [`Info::screen`].
+    fn show(&mut self, frame: &Frame) -> Result<()>;
+}
+
+/// Values for a panel that draws its own layout.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PanelStats {
+    pub temperature: u8,
+    pub core_mhz: u16,
+    pub core_load: u8,
+    pub fan_rpm: u16,
+    pub memory_mhz: u16,
+    pub memory_load: u8,
+    pub fps: u16,
+    pub watts: u16,
+}
+
+/// A screen that can only show built-in layouts without writing flash.
+pub trait Panel {
+    fn show_stats(&mut self, stats: &PanelStats) -> Result<()>;
+}

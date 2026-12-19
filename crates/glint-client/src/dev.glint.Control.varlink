@@ -1,0 +1,7 @@
+# Controls lights, fans, pumps and screens through the glint daemon.
+interface dev.glint.Control
+
+type Device (name: string, model: string, supported: bool, enabled: bool)
+
+# Lists devices, unsupported ones included.
+method ListDevices() -> (devices: []Device)

@@ -1,0 +1,53 @@
+schema = 1
+id = "corsair-commander-core-xt"
+name = "Corsair iCUE Commander Core XT"
+type = "hub"
+protocol = "corsair-hub"
+verification = "unverified"
+evidence = ["recordings/corsair-commander-core-xt.rec"]
+sources = [
+    "OpenLinkHub 08da914 src/devices/ccxt/ccxt.go",
+    "recording of OpenLinkHub 0.9.7, firmware 1.4.62",
+]
+
+[match.hid]
+vendor = 0x1b1c
+product = 0x0c2a
+interface = 0
+
+# A port can also drive a pump. Mark it as one in your configuration.
+[[cooling]]
+channel = 0
+name = "fan 1"
+role = "fan"
+
+[[cooling]]
+channel = 1
+name = "fan 2"
+role = "fan"
+
+[[cooling]]
+channel = 2
+name = "fan 3"
+role = "fan"
+
+[[cooling]]
+channel = 3
+name = "fan 4"
+role = "fan"
+
+[[cooling]]
+channel = 4
+name = "fan 5"
+role = "fan"
+
+[[cooling]]
+channel = 5
+name = "fan 6"
+role = "fan"
+
+[protocol-params]
+packet-size = 384
+first-led-port = "external"
+cooler-info = false
+restart-led-ports = true

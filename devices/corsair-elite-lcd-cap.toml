@@ -1,0 +1,19 @@
+schema = 1
+id = "corsair-elite-lcd-cap"
+name = "Corsair LCD cap for Elite Capellix coolers"
+type = "screen"
+protocol = "corsair-lcd"
+verification = "unverified"
+evidence = ["recordings/corsair-elite-lcd-cap.rec"]
+sources = [
+    "OpenLinkHub 08da914 src/devices/cc/cc.go",
+    "recording of OpenLinkHub 0.9.7",
+]
+
+[match.hid]
+vendor = 0x1b1c
+product = 0x0c33
+interface = 0
+
+[protocol-params]
+size = 480

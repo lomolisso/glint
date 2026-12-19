@@ -1,0 +1,295 @@
+//! What is on a bus, and how a data file recognizes it.
+
+use std::path::{Path, PathBuf};
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use crate::error::TransportError;
+use crate::transport::{I2cAddress, I2cBus};
+
+/// First SPD address, where memory slot 0 answers.
+const SPD_BASE: u8 = 0x50;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PciId {
+    pub vendor: u16,
+    pub device: u16,
+    pub subvendor: u16,
+    pub subdevice: u16,
+}
+
+/// A device as sysfs describes it, before any byte is sent.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Found {
+    Hid {
+        node: PathBuf,
+        vendor: u16,
+        product: u16,
+        interface: Option<u8>,
+        /// First usage in the report descriptor.
+        usage_page: u16,
+        usage: u16,
+        name: String,
+        /// Serial number or USB path, to find the device again. Log at `debug` only.
+        unique: String,
+    },
+    GpuI2c {
+        node: PathBuf,
+        /// Name of the adapter in sysfs.
+        adapter: String,
+        pci: PciId,
+    },
+    Memory {
+        /// The adapter that carries the module.
+        node: PathBuf,
+        spd_address: u8,
+        part: String,
+    },
+}
+
+impl Found {
+    /// The node to open. Devices with the same node share one thread.
+    pub fn node(&self) -> &Path {
+        match self {
+            Found::Hid { node, .. } | Found::GpuI2c { node, .. } | Found::Memory { node, .. } => {
+                node
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+pub struct HidMatch {
+    pub vendor: u16,
+    pub product: u16,
+    pub interface: Option<u8>,
+    pub usage_page: Option<u16>,
+    pub usage: Option<u16>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+pub struct GpuI2cMatch {
+    pub vendor: u16,
+    pub device: u16,
+    pub subvendor: u16,
+    pub subdevice: u16,
+    /// Adapter name without its PCI location, such as `NVIDIA i2c adapter 1`.
+    pub adapter: String,
+    pub address: u8,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+pub struct MemoryMatch {
+    /// Start of the part number in the module's SPD.
+    pub part_prefix: String,
+    /// Address of the lighting controller in slot 0. The slot number is added to it.
+    pub base_address: u8,
+}
+
+/// How to recognize a device.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum Match {
+    Hid(HidMatch),
+    GpuI2c(GpuI2cMatch),
+    Memory(MemoryMatch),
+}
+
+fn fits<T: PartialEq>(wanted: &Option<T>, actual: &T) -> bool {
+    wanted.as_ref().is_none_or(|w| w == actual)
+}
+
+fn compatible<T: PartialEq>(a: &Option<T>, b: &Option<T>) -> bool {
+    a.is_none() || b.is_none() || a == b
+}
+
+impl Match {
+    pub fn matches(&self, found: &Found) -> bool {
+        match (self, found) {
+            (
+                Match::Hid(m),
+                Found::Hid {
+                    vendor,
+                    product,
+                    interface,
+                    usage_page,
+                    usage,
+                    ..
+                },
+            ) => {
+                m.vendor == *vendor
+                    && m.product == *product
+                    && (m.interface.is_none() || m.interface == *interface)
+                    && fits(&m.usage_page, usage_page)
+                    && fits(&m.usage, usage)
+            }
+            (Match::GpuI2c(m), Found::GpuI2c { adapter, pci, .. }) => {
+                let wanted = PciId {
+                    vendor: m.vendor,
+                    device: m.device,
+                    subvendor: m.subvendor,
+                    subdevice: m.subdevice,
+                };
+                let name = adapter.split(" at ").next().unwrap_or(adapter);
+                wanted == *pci && m.adapter == name
+            }
+            (Match::Memory(m), Found::Memory { part, .. }) => part.starts_with(&m.part_prefix),
+            _ => false,
+        }
+    }
+
+    /// Whether some device could match both.
+    pub fn overlaps(&self, other: &Match) -> bool {
+        match (self, other) {
+            (Match::Hid(a), Match::Hid(b)) => {
+                a.vendor == b.vendor
+                    && a.product == b.product
+                    && compatible(&a.interface, &b.interface)
+                    && compatible(&a.usage_page, &b.usage_page)
+                    && compatible(&a.usage, &b.usage)
+            }
+            (Match::GpuI2c(a), Match::GpuI2c(b)) => a == b,
+            (Match::Memory(a), Match::Memory(b)) => {
+                a.part_prefix.starts_with(&b.part_prefix)
+                    || b.part_prefix.starts_with(&a.part_prefix)
+            }
+            _ => false,
+        }
+    }
+
+    /// The I2C address for `found`, after the deny list. `None` for HID.
+    pub fn address(&self, found: &Found) -> Result<Option<I2cAddress>, TransportError> {
+        match (self, found) {
+            (Match::Hid(_), _) => Ok(None),
+            (Match::GpuI2c(m), _) => I2cAddress::new(I2cBus::Gpu, m.address).map(Some),
+            (Match::Memory(m), Found::Memory { spd_address, .. }) => {
+                let slot = spd_address
+                    .checked_sub(SPD_BASE)
+                    .filter(|slot| *slot < 8)
+                    .ok_or(TransportError::Denied)?;
+                let address = m.base_address.checked_add(slot);
+                I2cAddress::new(I2cBus::Smbus, address.ok_or(TransportError::Denied)?).map(Some)
+            }
+            (Match::Memory(_), _) => Err(TransportError::Denied),
+        }
+    }
+
+    /// Rules every data file must follow.
+    pub(crate) fn lint(&self) -> Result<(), String> {
+        let check = |bus, address: u8| {
+            I2cAddress::new(bus, address)
+                .map(drop)
+                .map_err(|_| format!("address {address:#04x} is on the deny list"))
+        };
+        match self {
+            Match::Hid(_) => Ok(()),
+            Match::GpuI2c(m) => check(I2cBus::Gpu, m.address),
+            Match::Memory(m) => {
+                if m.part_prefix.len() < 5 {
+                    return Err("`part-prefix` needs at least 5 characters".into());
+                }
+                (0..8)
+                    .try_for_each(|slot| check(I2cBus::Smbus, m.base_address.saturating_add(slot)))
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn hid(interface: Option<u8>) -> Match {
+        Match::Hid(HidMatch {
+            vendor: 0x1b1c,
+            product: 0x0c32,
+            interface,
+            usage_page: None,
+            usage: None,
+        })
+    }
+
+    fn memory(prefix: &str, base: u8) -> Match {
+        Match::Memory(MemoryMatch {
+            part_prefix: prefix.into(),
+            base_address: base,
+        })
+    }
+
+    fn module(spd_address: u8) -> Found {
+        Found::Memory {
+            node: "/dev/null".into(),
+            spd_address,
+            part: "CMT32GX5M2E6000C36".into(),
+        }
+    }
+
+    #[test]
+    fn hid_interface_narrows() {
+        let found = |interface| Found::Hid {
+            node: "/dev/null".into(),
+            vendor: 0x1b1c,
+            product: 0x0c32,
+            interface: Some(interface),
+            usage_page: 0xff42,
+            usage: 1,
+            name: String::new(),
+            unique: String::new(),
+        };
+        assert!(hid(Some(0)).matches(&found(0)));
+        assert!(!hid(Some(0)).matches(&found(1)));
+        assert!(hid(None).matches(&found(1)));
+        assert!(hid(None).overlaps(&hid(Some(1))));
+        assert!(!hid(Some(0)).overlaps(&hid(Some(1))));
+    }
+
+    #[test]
+    fn gpu_adapter_is_exact() {
+        let m = Match::GpuI2c(GpuI2cMatch {
+            vendor: 0x10de,
+            device: 0x2684,
+            subvendor: 0x1458,
+            subdevice: 0x40c0,
+            adapter: "NVIDIA i2c adapter 1".into(),
+            address: 0x71,
+        });
+        let found = |adapter: &str| Found::GpuI2c {
+            node: "/dev/null".into(),
+            adapter: adapter.into(),
+            pci: PciId {
+                vendor: 0x10de,
+                device: 0x2684,
+                subvendor: 0x1458,
+                subdevice: 0x40c0,
+            },
+        };
+        assert!(m.matches(&found("NVIDIA i2c adapter 1 at 1:00.0")));
+        assert!(!m.matches(&found("NVIDIA i2c adapter 10 at 1:00.0")));
+        assert!(!m.matches(&found("NVIDIA i2c adapter 2 at 1:00.0")));
+    }
+
+    #[test]
+    fn memory_address_follows_the_slot() {
+        let m = memory("CMT32", 0x18);
+        assert!(m.matches(&module(0x52)));
+        let address = m.address(&module(0x52)).unwrap().unwrap();
+        assert_eq!(address.get(), 0x1a);
+        assert!(m.address(&module(0x58)).is_err());
+        assert!(m.address(&module(0x18)).is_err());
+    }
+
+    #[test]
+    fn lint_rejects_denied_ranges_and_short_prefixes() {
+        assert!(memory("CMT32", 0x18).lint().is_ok());
+        assert!(memory("CMT32", 0x50).lint().is_err());
+        assert!(
+            memory("CMT32", 0x44).lint().is_err(),
+            "slot 4 would be 0x48"
+        );
+        assert!(memory("CM", 0x18).lint().is_err());
+    }
+}

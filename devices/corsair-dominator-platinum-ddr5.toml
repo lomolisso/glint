@@ -1,0 +1,20 @@
+schema = 1
+id = "corsair-dominator-platinum-ddr5"
+name = "Corsair Dominator Platinum RGB DDR5"
+type = "memory"
+protocol = "corsair-ddr5"
+verification = "unverified"
+sources = [
+    "OpenRGB b387c49 CorsairDRAMDevices.cpp",
+    "OpenLinkHub 08da914 src/devices/memory/memory.go",
+]
+
+[match.memory]
+part-prefix = "CMT32GX5"
+base-address = 0x18
+
+[protocol-params]
+leds = 12
+# OpenRGB reverses the order, OpenLinkHub does not. Not checked on hardware.
+reversed = true
+product-ids = [0x0600, 0x0601]

@@ -1,0 +1,149 @@
+//! All device drivers and the data files that ship with glint.
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::indexing_slicing
+    )
+)]
+
+use glint_core::Driver;
+use glint_core::data::{Catalog, DataError};
+use include_dir::{Dir, include_dir};
+
+/// Declares the driver modules, the registry and one run of the shared suite per driver.
+macro_rules! drivers {
+    ($($name:ident),* $(,)?) => {
+        $(pub mod $name;)*
+
+        /// Every driver glint has.
+        pub static DRIVERS: &[Driver] = &[$($name::DRIVER.validated()),*];
+
+        #[cfg(test)]
+        mod suite {
+            $(#[test]
+            fn $name() {
+                glint_core::testing::suite::run(&crate::$name::DRIVER, crate::$name::tests::fixtures());
+            })*
+        }
+    };
+}
+
+// To add a driver, create its directory and add its name here.
+drivers! {
+    aorus_lcd,
+    corsair_ddr5,
+    corsair_hub,
+    corsair_lcd,
+    gigabyte_gpu,
+    msi_mystic,
+}
+
+static DEVICES: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/../../devices");
+
+/// The shipped data files as file name and text.
+pub fn shipped() -> impl Iterator<Item = (&'static str, &'static str)> {
+    DEVICES
+        .files()
+        .filter_map(|f| Some((f.path().to_str()?, f.contents_utf8()?)))
+}
+
+/// All shipped data files, checked.
+pub fn catalog() -> Result<Catalog, Vec<DataError>> {
+    Catalog::new(DRIVERS, shipped())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashSet;
+    use std::path::Path;
+    use std::{env, fs};
+
+    use glint_core::data::{Entry, Verification};
+    use glint_core::recording::{Kind, Recording};
+
+    use super::*;
+
+    const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+
+    #[test]
+    fn protocol_names_are_unique() {
+        let names: HashSet<_> = DRIVERS.iter().map(|d| d.protocol).collect();
+        assert_eq!(names.len(), DRIVERS.len());
+    }
+
+    #[test]
+    fn shipped_data_files_are_valid() {
+        let catalog = catalog().unwrap_or_else(|errors| {
+            let lines: Vec<_> = errors.iter().map(ToString::to_string).collect();
+            panic!("\n{}", lines.join("\n"))
+        });
+        assert!(!catalog.entries().is_empty());
+        for Entry { info, .. } in catalog.entries() {
+            for evidence in &info.evidence {
+                let exists = Path::new(ROOT).join(evidence).is_file();
+                assert!(
+                    exists || evidence.starts_with("https://"),
+                    "{}: `{evidence}` is neither a file in this repo nor a link",
+                    info.id
+                );
+            }
+            let recorded = info.evidence.iter().any(|e| e.starts_with("recordings/"));
+            assert!(
+                info.verification != Verification::Hardware || recorded,
+                "{}: `hardware` needs a recording",
+                info.id
+            );
+        }
+    }
+
+    /// Run with `GLINT_BLESS=1` to write the schemas.
+    #[test]
+    fn json_schemas_are_up_to_date() {
+        for driver in DRIVERS {
+            let path = Path::new(ROOT).join(format!("schemas/{}.json", driver.protocol));
+            let schema = serde_json::to_string_pretty(&(driver.schema)()).unwrap() + "\n";
+            if env::var_os("GLINT_BLESS").is_some() {
+                fs::write(&path, &schema).unwrap();
+            }
+            let current = fs::read_to_string(&path).unwrap_or_default();
+            assert!(
+                current == schema,
+                "{} is out of date, run `GLINT_BLESS=1 cargo test`",
+                path.display()
+            );
+        }
+    }
+
+    /// Serial numbers look like long runs of letters and digits. Pictures contain them by chance.
+    #[test]
+    fn recordings_parse_and_hold_no_serial_numbers() {
+        for file in fs::read_dir(Path::new(ROOT).join("recordings")).unwrap() {
+            let path = file.unwrap().path();
+            if path.extension().is_none_or(|e| e != "rec") {
+                continue;
+            }
+            let recording: Recording = fs::read_to_string(&path)
+                .unwrap()
+                .parse()
+                .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+            let operations = recording
+                .operations
+                .iter()
+                .filter(|op| op.name != "lcd-frame");
+            for transfer in operations.flat_map(|op| op.transfers()) {
+                if transfer.kind != Kind::In {
+                    continue;
+                }
+                let longest = transfer
+                    .data
+                    .split(|b| !b.is_ascii_alphanumeric())
+                    .map(<[u8]>::len)
+                    .max();
+                assert!(longest < Some(8), "{}: {transfer}", path.display());
+            }
+        }
+    }
+}

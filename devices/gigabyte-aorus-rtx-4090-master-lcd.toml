@@ -1,0 +1,17 @@
+schema = 1
+id = "gigabyte-aorus-rtx-4090-master-lcd"
+name = "Gigabyte AORUS GeForce RTX 4090 MASTER LCD Edge View"
+type = "screen"
+protocol = "aorus-lcd"
+verification = "unverified"
+sources = ["aorus-rtx30-lcd aorus_lcd.py"]
+
+[match.gpu-i2c]
+vendor = 0x10de
+device = 0x2684
+subvendor = 0x1458
+subdevice = 0x40c0
+adapter = "NVIDIA i2c adapter 1"
+address = 0x61
+
+[protocol-params]

@@ -1,0 +1,31 @@
+[package]
+name = "glint-core"
+description = "Shared types, device traits, data files and transports for glint"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# Fake transports and the shared driver suite, for tests only.
+testing = ["dep:tempfile"]
+
+[dependencies]
+i2cdev.workspace = true
+nix.workspace = true
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tempfile = { workspace = true, optional = true }
+thiserror.workspace = true
+toml.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+tempfile.workspace = true

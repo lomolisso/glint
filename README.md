@@ -9,7 +9,8 @@ glint aims to be one small, safe tool for every brand:
 - Images and animations on cooler and GPU screens.
 - A hardware scan, a CLI, and a system-level API for themes and scripts.
 
-**Status: design phase.** No code yet. Watch the repo or read the issues to follow along.
+**Status: early development.** The shared parts exist, the drivers do not. glint cannot control
+anything yet. The [architecture](docs/src/architecture.md) explains how it fits together.
 
 ## Adding your hardware
 
