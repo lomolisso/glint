@@ -160,3 +160,14 @@ fn a_stall_stays_reported_after_a_restart() {
     let s = bench.status("toy-hub");
     assert!(before && s.channels[0].stalled, "alarm lost");
 }
+
+/// The first hardware run failed here: no picture, so nothing had made the folder.
+#[test]
+fn a_look_is_stored_without_a_state_folder() {
+    let rig = Rig::new(&[]);
+    let bench = rig.bench();
+    fs::remove_dir_all(rig.path("state")).unwrap();
+    let scene = &bench.shared.scene;
+    scene.set(Look::default(), &bench.shared.board).unwrap();
+    assert!(rig.path("state/look.toml").exists());
+}

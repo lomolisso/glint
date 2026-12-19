@@ -345,12 +345,7 @@ impl Store {
             let mut hasher = DefaultHasher::new();
             picture.hash(&mut hasher);
             let copy = self.pictures().join(format!("{:016x}", hasher.finish()));
-            fs::DirBuilder::new()
-                .recursive(true)
-                .mode(0o700)
-                .create(self.pictures())
-                .and_then(|()| replace(&copy, &picture))
-                .map_err(|e| format!("picture not stored: {e}"))?;
+            replace(&copy, &picture).map_err(|e| format!("picture not stored: {e}"))?;
             screen.picture = copy.to_string_lossy().into();
         }
         Ok(look)
@@ -369,8 +364,16 @@ impl Store {
     }
 }
 
-/// Writes a file in one step, so a crash never leaves half of it.
+fn private_folder(path: &Path) -> io::Result<()> {
+    let mut folder = fs::DirBuilder::new();
+    folder.recursive(true).mode(0o700).create(path)
+}
+
+/// Writes a file in one step, so a crash never leaves half of it. Creates its folder if needed.
 fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    if let Some(folder) = path.parent() {
+        private_folder(folder)?;
+    }
     let new = path.with_extension("new");
     fs::write(&new, bytes)?;
     fs::rename(new, path)
