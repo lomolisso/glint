@@ -819,7 +819,8 @@ impl Unit {
                 }
                 result
             }
-            Ok(Some(_)) if !settings.on => return false,
+            // Nobody would see the values.
+            Ok(Some(_)) if !settings.on || settings.shown == [false; 8] => return false,
             Ok(Some(panel)) => panel.show_stats(&stats),
         };
         match result {

@@ -430,6 +430,7 @@ fn a_stored_picture_is_shown_without_values() {
     bench.settle();
     let plain = [1, 6, 5, 0, 0, 0, 0, 0, 0, 0, 0];
     assert_eq!(rig.hardware("toy-panel").panel, plain);
+    assert!(rig.hardware("toy-panel").stats.is_empty());
 }
 
 /// Reads the card of this computer, and changes nothing on it.
