@@ -1,48 +1,73 @@
 # First steps
 
-This page shows what you can do with glint today, and what the first run will look like.
+> [!IMPORTANT]
+> All shipped data files are `unverified`: nobody has run a glint driver on the hardware yet. Read
+> [Safety](../guide/safety.md) before you enable a device.
 
 ## 1. Look for your hardware
 
-Open [Supported hardware](../hardware.md) and compare the IDs with your machine.
-
-For USB devices:
-
 ```console
-$ lsusb
+$ glint scan
 ```
 
-For graphics cards, with the subsystem ID that tells one board maker from another:
+This lists your devices and says which ones have a data file. It sends them nothing. The columns are
+explained under [glint scan](../reference/cli.md#glint-scan).
+
+If your device has no data file but speaks a [protocol glint knows](../reference/protocols.md), it
+needs only that file. See [Add a device](../contributing/add-a-device.md).
+
+## 2. Stop other tools
+
+Two programs that control the same device disturb each other. Stop OpenLinkHub, OpenRGB and similar
+tools first, and keep them from starting again.
+
+## 3. Choose what glint controls
 
 ```console
-$ lspci -nn -v -d ::0300
+$ sudo glint setup
 ```
 
-Both commands only list what the kernel already knows.
+For each device, glint shows known risks and asks whether to enable it. For each port of a fan hub, it
+asks what is connected. Until you answer, a port counts as a pump. At the end it offers a starting
+curve for the fans.
 
-## 2. Check a data file
+The answers go to `/etc/glint/config.toml`. Nothing is sent to a device yet.
 
-`glint check` reads a data file the way the daemon will. It opens no device.
+## 4. Start the daemon
 
 ```console
-$ cargo run -p glint-cli -- check devices/corsair-commander-core.toml
-devices/corsair-commander-core.toml: good, describes Corsair iCUE Commander Core
+$ sudo systemctl enable --now glintd
+$ glint status --watch
 ```
 
-A mistake gives an error with the key, and the line where possible.
+The daemon takes control, starts every fan and pump at 100 percent, then follows your curves. Check
+that the pump and all fans turn and that the temperatures look right.
 
-## 3. If your device is missing
+If the daemon does not start, `journalctl -u glintd` says why. The devices then stay in their own
+control.
 
-If it speaks a [protocol glint knows](../reference/protocols.md), it needs one data file. See
-[Add a device](../contributing/add-a-device.md).
+## 5. Set the lights
 
-## What the first run will look like
+```console
+$ glint color 8c1625
+```
 
-> [!NOTE]
-> Planned. None of these steps work yet.
+For effects, LED order and pictures, write a [look file](../reference/cli.md#look-files).
 
-1. `glint scan` lists your devices and says which ones have a data file. It sends them nothing.
-2. For each port of a fan hub, glint asks what is connected. Until you answer, it treats the port as
-   a pump.
-3. You enable each unverified device by name. If its driver has a known risk, glint shows it first.
-4. The daemon takes control, starts every fan and pump at 100 percent, then follows your curves.
+## Change the cooling
+
+Edit `/etc/glint/config.toml` as root, then run:
+
+```console
+$ glint reload
+```
+
+A file with a mistake changes nothing. [Cooling](../guide/cooling.md) explains curves and limits.
+
+## Give control back
+
+`glint suspend` returns all devices to their own control until `glint resume`. To stop using glint:
+
+```console
+$ sudo systemctl disable --now glintd
+```

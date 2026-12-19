@@ -4,16 +4,145 @@
 glint <COMMAND>
 ```
 
-| Command | State | Purpose |
+| Command | Needs the daemon | Purpose |
 |---|---|---|
-| [`check`](#glint-check) | Works | Checks a data file |
-| [`scan`](#glint-scan) | Planned | Lists devices and whether glint supports them |
-| [`release`](#glint-release) | Planned | Returns devices to their own control after a crash |
+| [`scan`](#glint-scan) | No | Lists devices and whether glint supports them |
+| [`setup`](#glint-setup) | No | Asks what to use and writes a first configuration |
+| [`status`](#glint-status) | Yes | Shows devices, speeds, temperatures and alarms |
+| [`color`](#glint-color) | Yes | Shows one color on every LED |
+| [`look`](#glint-look) | Yes | Shows or sets what lights and screens do |
+| [`suspend`, `resume`](#glint-suspend-and-glint-resume) | Yes | Gives all devices back, takes them again |
+| [`reload`](#glint-reload) | Yes | Makes the daemon read its configuration again |
+| [`check`](#glint-check) | No | Checks a data file |
+| [`release`](#glint-release) | No, it must be stopped | Returns devices to their own control after a crash |
 
-A planned command exists, but exits with an error that says it is not implemented. Commands for
-lights, curves and screens do not exist yet.
+Commands that need the daemon work for root and members of the group `glint`. They use the socket in
+the environment variable `GLINT_SOCKET` if it is set, else `/run/glint/glint.sock`.
 
-`glint --help` and `glint --version` do what you expect.
+A command exits with 0 if it worked. Otherwise it prints what went wrong and what to do next.
+
+## glint scan
+
+```console
+glint scan [--all]
+```
+
+Lists every device that the kernel knows. It opens no device, sends nothing and needs no root.
+
+| Column | Meaning |
+|---|---|
+| `DEVICE` | The name to use in the configuration and in looks |
+| `DATA FILE` | `shipped` with glint, `local` from `/etc/glint/devices`, or `none` if not supported |
+| `VERIFICATION` | How well the [data file](data-files.md) was tested |
+| `RELEASE` | How the device gets back to its own control, see [Giving control back](../guide/devices.md#giving-control-back) |
+
+Known risks follow below the table. Graphics cards have many adapters that carry no device for glint.
+They are hidden unless you add `--all`.
+
+Some devices have a second interface that glint does not use. It is listed as `unknown`, next to the
+supported one.
+
+## glint setup
+
+```console
+sudo glint setup [--config <FILE>]
+```
+
+Goes through the supported devices and asks:
+
+1. Whether glint may control the device. It shows known risks first, and the default is no.
+2. What is connected to each port of a hub: a fan, a pump or nothing. A port without an answer counts
+   as a pump.
+3. Which temperature the fans should follow, with a starting curve. Without one they run at 100
+   percent.
+
+The result goes to `/etc/glint/config.toml`. An existing file is never changed: the new text is
+printed instead, so you can copy what you need. Questions and results are separate, so
+`glint setup > new.toml` works too once you have a configuration.
+
+## glint status
+
+```console
+glint status [--watch] [--json]
+```
+
+Shows alarms first, then devices, speeds and temperatures. `--watch` repeats it every second. `--json`
+prints the list of devices as in the [API](api.md), with `--watch` one line per second.
+
+| State | Meaning |
+|---|---|
+| `running` | glint controls it |
+| `disabled` | You have not enabled it. It gets no data |
+| `released` | It controls itself |
+| `failed` | glint gave up, the error is shown |
+
+`pump?` marks a port that counts as a pump because the configuration does not say what is connected.
+
+## glint color
+
+```console
+$ glint color 8c1625
+```
+
+Shows one color on every LED, and leaves screens as they are. With a leading `#` the color needs
+quotes, because a shell reads `#` as the start of a comment.
+
+## glint look
+
+```console
+$ glint look show > look.toml
+$ glint look apply look.toml
+```
+
+`show` prints the current look in the format of a look file. `apply` replaces it. It stays after a
+restart. If the file has a mistake, nothing changes.
+
+### Look files
+
+```toml
+[[lights]]
+effect = "colorshift"
+colors = ["#750017", "#cb4d66"]
+speed = 4
+order = [
+    { device = "corsair-commander-core", zone = "pump" },
+    { device = "corsair-commander-core", zone = "port 1", leds = [33, 0] },
+]
+
+[[screens]]
+device = "corsair-elite-lcd-cap"
+picture = "cat.gif"
+brightness = 60
+rotation = 90
+```
+
+| Key in `lights` | Meaning |
+|---|---|
+| `effect` | Name of the [effect](../guide/lighting.md#effects) |
+| `colors`, `speed`, `brightness` | Settings of the effect. Its defaults if left out |
+| `stops` | Colors of `gradient` and the temperature effects, such as `{ at = 40, color = "#cb4d66" }` |
+| `sensor` | For temperature effects, such as `{ device = "corsair-commander-core", sensor = "coolant" }` |
+| `order` | The LEDs, as in [LED order](../guide/lighting.md#led-order) |
+
+| Key in `screens` | Meaning |
+|---|---|
+| `device` | Name of the screen |
+| `picture` | A PNG, JPEG or GIF file. A relative path starts at the folder of the look file |
+| `brightness` | 0 to 100 |
+| `rotation` | 0, 90, 180 or 270 |
+
+LEDs that no light mentions are off. A missing device is skipped. An unknown effect, or an unknown
+zone of a present device, is an error.
+
+## glint suspend and glint resume
+
+`suspend` gives all devices back to their own control while the daemon keeps running, for example
+before the computer sleeps. `resume` takes control again.
+
+## glint reload
+
+Makes the daemon read `/etc/glint/config.toml` again. If the file has a mistake, the old configuration
+stays in use and the mistake is printed.
 
 ## glint check
 
@@ -29,23 +158,14 @@ $ glint check devices/corsair-commander-core.toml
 devices/corsair-commander-core.toml: good, describes Corsair iCUE Commander Core
 ```
 
-It exits with 0 if the file is good. Otherwise it prints the mistake and exits with an error.
-
 `check` looks at one file. Whether two files match the same device, and whether the file name equals
-the `id`, is checked when all files are loaded, for example by `cargo test`.
-
-## glint scan
-
-> [!NOTE]
-> Planned.
-
-Will list every device with its name, its data file, its verification, its release kind and whether
-you enabled it. It will send nothing to unverified devices.
+the `id`, is checked when all files are loaded, for example by `glint scan`.
 
 ## glint release
 
-> [!NOTE]
-> Planned.
+```console
+sudo glint release
+```
 
-Will return the devices that a crashed daemon left behind. It finds them through the files the daemon
-stores before it takes control. It will refuse to run while the daemon is alive.
+Returns the devices that a crashed daemon left behind. It finds them through the files the daemon
+stores before it takes control. While the daemon runs, use `glint suspend` instead.
