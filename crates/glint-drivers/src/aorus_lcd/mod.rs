@@ -1,15 +1,16 @@
-//! The LCD Edge View panel on AORUS graphics cards. Built-in layouts only, no uploads.
+//! The LCD Edge View panel on AORUS graphics cards.
 //!
 //! Ported from aorus-rtx30-lcd (MIT), with a hazard documented by aorus-lcd (GPL-3.0-or-later).
 
 #[cfg(test)]
 pub(crate) mod tests;
+mod picture;
 pub mod wire;
 
 use std::time::Duration;
 
 use glint_core::data;
-use glint_core::device::{Panel, PanelSettings, PanelStats};
+use glint_core::device::{Panel, PanelSettings, PanelSpec, PanelStats, Progress, Upload};
 use glint_core::transport::I2cIo;
 use glint_core::{Device, DeviceError, Driver, Info, Open, Probe, ReleaseKind};
 
@@ -19,6 +20,11 @@ use wire::{Packet, Query};
 const RESYNC: Duration = Duration::from_millis(1500);
 /// Time to take the settings before they are read back, as in aorus-rtx30-lcd.
 const SETTLE: Duration = Duration::from_millis(300);
+/// Pauses of an upload, as in aorus-rtx30-lcd.
+const BEFORE_UPLOAD: Duration = Duration::from_millis(2500);
+const UPLOAD_PAUSE: Duration = Duration::from_millis(500);
+const PAGE_PAUSE: Duration = Duration::from_millis(1);
+const REDRAW: Duration = Duration::from_secs(1);
 
 pub const DRIVER: Driver = Driver {
     protocol: "aorus-lcd",
@@ -39,7 +45,11 @@ impl data::Params for Params {}
 
 fn open(io: Box<dyn I2cIo>, file: &str) -> Result<Box<dyn Device>, DeviceError> {
     data::params::<Params>(file).map_err(DeviceError::Invalid)?;
-    Ok(Box::new(EdgeView { io, ready: false }))
+    Ok(Box::new(EdgeView {
+        io,
+        ready: false,
+        job: None,
+    }))
 }
 
 struct EdgeView {
@@ -48,12 +58,26 @@ struct EdgeView {
     /// so after a broken one it would take values of the next packet for a command, and some
     /// values equal the commands that save and erase.
     ready: bool,
+    job: Option<(Upload, Stage)>,
+}
+
+/// What an upload does next.
+#[derive(Debug, Clone, Copy)]
+enum Stage {
+    Select,
+    Begin,
+    Erase,
+    Page(usize),
+    End,
+    Check,
+    Redraw,
+    Show,
 }
 
 impl EdgeView {
     /// All writes go through here. Nothing is sent after a failure until `init` has worked.
     fn send(&mut self, packet: &Packet) -> Result<(), DeviceError> {
-        if wire::enters_bootloader(packet) {
+        if wire::holds_bootloader(packet) {
             return Err(DeviceError::Invalid(
                 "these values would restart the panel into its bootloader".into(),
             ));
@@ -81,6 +105,76 @@ impl EdgeView {
     }
 }
 
+impl EdgeView {
+    /// Only while nothing is uploaded, or the panel would store the command as a part of the picture.
+    fn command(&mut self, packet: &Packet) -> Result<(), DeviceError> {
+        if self.job.is_some() {
+            return Err(DeviceError::Invalid("a picture is being stored".into()));
+        }
+        self.send(packet)
+    }
+
+    /// Each part is sent once. After a failure it is not known how much of it arrived, and the panel
+    /// takes what it counts too much for commands. Without more data it ends the upload itself.
+    fn step(&mut self, upload: &Upload, stage: Stage) -> Result<(Stage, Duration), DeviceError> {
+        let layout = match upload.frames {
+            0 => wire::PICTURE,
+            _ => wire::ANIMATION,
+        };
+        Ok(match stage {
+            Stage::Select => {
+                self.check_idle()?;
+                if upload.frames > 0 {
+                    self.send(&wire::layout(layout))?;
+                }
+                (Stage::Begin, BEFORE_UPLOAD)
+            }
+            Stage::Begin => {
+                self.send(&wire::upload(true))?;
+                (Stage::Erase, UPLOAD_PAUSE)
+            }
+            Stage::Erase => {
+                self.send(&wire::upload_header(upload))?;
+                (Stage::Page(0), wire::erase_time(upload))
+            }
+            Stage::Page(number) => {
+                self.send(&picture::page(upload, number))?;
+                if number + 1 < picture::page_count(upload) {
+                    (Stage::Page(number + 1), PAGE_PAUSE)
+                } else {
+                    (Stage::End, UPLOAD_PAUSE)
+                }
+            }
+            Stage::End => {
+                self.send(&wire::upload(false))?;
+                (Stage::Check, REDRAW)
+            }
+            Stage::Check => {
+                self.check_idle()?;
+                (Stage::Redraw, Duration::ZERO)
+            }
+            // The panel draws the new picture only after another layout.
+            Stage::Redraw => {
+                self.send(&wire::layout(1))?;
+                (Stage::Show, REDRAW)
+            }
+            Stage::Show => {
+                self.send(&wire::layout(layout))?;
+                (Stage::Show, Duration::ZERO)
+            }
+        })
+    }
+
+    fn check_idle(&mut self) -> Result<(), DeviceError> {
+        let reply = self.ask(Query::Upload)?;
+        if wire::idle(reply) {
+            return Ok(());
+        }
+        self.ready = false;
+        Err(bad_reply(Query::Upload, reply))
+    }
+}
+
 fn bad_reply(query: Query, reply: [u8; 4]) -> DeviceError {
     DeviceError::BadReply {
         command: query.name(),
@@ -92,6 +186,7 @@ impl Device for EdgeView {
     /// The queries hold nothing but zeros after the header, so they do no harm even if the panel
     /// is in the middle of a packet. Then their answers are wrong and nothing else is sent.
     fn init(&mut self) -> Result<Info, DeviceError> {
+        self.job = None;
         self.io.pause(RESYNC);
         self.ready = true;
         let reply = self.ask(Query::Firmware)?;
@@ -100,11 +195,7 @@ impl Device for EdgeView {
             return Err(bad_reply(Query::Firmware, reply));
         };
         // In upload mode commands are not carried out and can abort the upload.
-        let reply = self.ask(Query::Upload)?;
-        if !wire::idle(reply) {
-            self.ready = false;
-            return Err(bad_reply(Query::Upload, reply));
-        }
+        self.check_idle()?;
         Ok(Info {
             firmware: Some(version),
             ..Info::default()
@@ -113,6 +204,10 @@ impl Device for EdgeView {
 
     /// No way back is known without saving. The panel keeps its last values.
     fn release(&mut self, _snapshot: Option<&[u8]>) -> Result<(), DeviceError> {
+        if self.job.take().is_some() {
+            self.ready = false;
+            tracing::warn!("the picture is incomplete, store it again");
+        }
         Ok(())
     }
 
@@ -122,8 +217,13 @@ impl Device for EdgeView {
 }
 
 impl Panel for EdgeView {
-    fn layouts(&self) -> &'static [u8] {
-        &wire::BUILT_IN
+    fn spec(&self) -> PanelSpec {
+        PanelSpec {
+            layouts: &wire::LAYOUTS,
+            stored: &wire::STORED,
+            size: picture::SIZE,
+            encode: picture::encode,
+        }
     }
 
     fn configure(&mut self, settings: &PanelSettings) -> Result<(), DeviceError> {
@@ -133,10 +233,10 @@ impl Panel for EdgeView {
             shown,
             interval,
         } = settings;
-        if !wire::BUILT_IN.contains(&layout) {
+        if !wire::LAYOUTS.contains(&layout) {
             return Err(DeviceError::Invalid(format!(
-                "layout {layout} is not built in, use one of {:?}",
-                wire::BUILT_IN
+                "no layout {layout}, use one of {:?}",
+                wire::LAYOUTS
             )));
         }
         if interval == 0 {
@@ -144,7 +244,7 @@ impl Panel for EdgeView {
                 "the interval must be at least one second".into(),
             ));
         }
-        self.send(&wire::layout(layout))?;
+        self.command(&wire::layout(layout))?;
         self.send(&wire::shown(shown, interval))?;
         // Last, in case another command turns the panel on.
         self.send(&wire::power(on))?;
@@ -161,6 +261,34 @@ impl Panel for EdgeView {
     }
 
     fn show_stats(&mut self, stats: &PanelStats) -> Result<(), DeviceError> {
-        self.send(&wire::stats(stats))
+        self.command(&wire::stats(stats))
+    }
+
+    fn start_upload(&mut self, upload: Upload) -> Result<(), DeviceError> {
+        if self.job.is_some() {
+            return Err(DeviceError::Invalid("a picture is being stored".into()));
+        }
+        self.job = Some((upload, Stage::Select));
+        Ok(())
+    }
+
+    fn upload_step(&mut self) -> Result<Progress, DeviceError> {
+        let Some((upload, stage)) = self.job.take() else {
+            return Ok(Progress::Done);
+        };
+        let (next, wait) = self.step(&upload, stage)?;
+        if matches!(stage, Stage::Show) {
+            return Ok(Progress::Done);
+        }
+        let percent = match next {
+            Stage::Select | Stage::Begin | Stage::Erase => 0,
+            Stage::Page(number) => number * 100 / picture::page_count(&upload),
+            _ => 100,
+        };
+        self.job = Some((upload, next));
+        Ok(Progress::Busy {
+            percent: percent as u8,
+            wait,
+        })
     }
 }

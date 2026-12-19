@@ -2,6 +2,7 @@ mod look;
 mod scan;
 mod setup;
 mod status;
+mod store;
 mod table;
 
 use std::fs;
@@ -59,6 +60,16 @@ enum Command {
         /// Such as 8c1625. With a leading `#` it needs quotes
         #[arg(value_name = "RRGGBB", value_parser = look::color)]
         color: String,
+    },
+    /// Write a picture into the memory of a panel, which wears out. For root
+    Store {
+        /// Name of the panel, as in `glint status`
+        device: String,
+        /// PNG, JPEG or GIF
+        file: PathBuf,
+        /// Do not ask
+        #[arg(long)]
+        yes: bool,
     },
     /// Ask which devices to use and write a first configuration
     Setup {
@@ -138,6 +149,12 @@ fn run(command: Command) -> Result<()> {
             let mut client = Client::connect()?;
             let look = look::one_color(client.look()?, &client.devices()?, color)?;
             Ok(client.set_look(&look)?)
+        }
+        Command::Store { device, file, yes } => {
+            if !yes && !store::confirm(&device, &mut io::stdin().lock(), &mut io::stderr())? {
+                return print("Nothing was written.\n");
+            }
+            store::run(&mut Client::connect()?, &device, &file)
         }
         Command::Setup { config, system } => {
             let catalog = catalog()?;

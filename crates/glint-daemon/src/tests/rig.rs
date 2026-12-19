@@ -2,7 +2,7 @@
 //!
 //! Requests: `01 <mode>`, `02 <channel> <percent>...`, `03 <r g b>...`, `04` speeds,
 //! `05` temperature, `06 <brightness> <rotation>`, `07 <first pixel>`, `08 <on> <layout> <interval>
-//! <shown>...`, `09 <temperature>`. The reply is the command
+//! <shown>...`, `09 <temperature>`, `0a <picture>`. The reply is the command
 //! and its data, or nothing from a broken device.
 
 use std::collections::{BTreeMap, HashMap};
@@ -17,8 +17,8 @@ use glint_client::types::{self, State};
 use glint_core::bus::{DISPLAY_CLASS, Found, PciId};
 use glint_core::data::Catalog;
 use glint_core::device::{
-    Cooling, Lighting, Panel, PanelSettings, PanelStats, Reading, Rpm, Screen, ScreenSettings,
-    SensorInfo, Sensors, Zone,
+    Cooling, Lighting, Panel, PanelSettings, PanelSpec, PanelStats, Progress, Reading, Rpm, Screen,
+    ScreenSettings, SensorInfo, Sensors, Upload, Zone,
 };
 use glint_core::session::Markers;
 use glint_core::testing::Fake;
@@ -60,6 +60,8 @@ pub struct Hardware {
     pub panel: Vec<u8>,
     /// Temperatures on the panel.
     pub stats: Vec<u8>,
+    /// First byte of every stored frame.
+    pub stored: Vec<u8>,
     /// Commands that get no reply.
     pub broken: Vec<u8>,
     /// Takes no speed but 100, so it starts well and fails later.
@@ -89,6 +91,7 @@ impl Hardware {
             7 => self.pictures.push(data[0]),
             8 => self.panel = data.to_vec(),
             9 => self.stats.push(data[0]),
+            10 => self.stored.push(data[0]),
             _ => panic!("unknown command {command}"),
         }
         Some(reply)
@@ -101,6 +104,7 @@ struct Toy {
     hub: bool,
     screen: bool,
     panel: bool,
+    upload: Option<Vec<u8>>,
 }
 
 impl Toy {
@@ -227,8 +231,39 @@ impl Screen for Toy {
 }
 
 impl Panel for Toy {
-    fn layouts(&self) -> &'static [u8] {
-        &[1, 7]
+    fn spec(&self) -> PanelSpec {
+        PanelSpec {
+            layouts: &[1, 6, 7],
+            stored: &[6],
+            size: (4, 4),
+            encode: |frames, _| {
+                Ok(Upload {
+                    data: frames.iter().map(|f| f.rgb[0]).collect(),
+                    frames: 0,
+                    delay_ms: 0,
+                })
+            },
+        }
+    }
+
+    fn start_upload(&mut self, upload: Upload) -> Result<()> {
+        self.upload = Some(upload.data);
+        Ok(())
+    }
+
+    /// One frame per second.
+    fn upload_step(&mut self) -> Result<Progress> {
+        match self.upload.take() {
+            Some(data) if !data.is_empty() => {
+                self.request(&[10, data[0]])?;
+                self.upload = Some(data[1..].to_vec());
+                Ok(Progress::Busy {
+                    percent: 50,
+                    wait: Duration::from_secs(1),
+                })
+            }
+            _ => Ok(Progress::Done),
+        }
     }
 
     fn configure(&mut self, settings: &PanelSettings) -> Result<()> {
@@ -248,6 +283,7 @@ fn toy(io: Io, file: &str) -> Result<Box<dyn Device>> {
         hub: file.contains("toy-hub"),
         screen: file.contains("toy-screen"),
         panel: file.contains("toy-panel"),
+        upload: None,
     }))
 }
 

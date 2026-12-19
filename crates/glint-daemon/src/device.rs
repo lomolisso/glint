@@ -12,7 +12,7 @@ use glint_client::types::{self, State};
 use glint_cooling::keeper::{Keeper, Recovery};
 use glint_core::bus::Found;
 use glint_core::data::{Detected, Entry};
-use glint_core::device::{PanelSettings, ScreenSettings};
+use glint_core::device::{PanelSettings, Progress, ScreenSettings, Upload};
 use glint_core::session::{self, Markers, Session};
 use glint_core::types::CONTROL_PERIOD;
 use glint_core::{DeviceError, Info, Rgb, Role, TransportError};
@@ -151,7 +151,7 @@ impl Worker {
                 return None;
             }
         }
-        self.deliver(mail);
+        self.deliver(now, mail);
         let worked = self.units.iter_mut().any(|unit| {
             let _span = unit.span();
             unit.work(now)
@@ -164,7 +164,7 @@ impl Worker {
         Some(next.unwrap_or(now + TICK).min(now + TICK))
     }
 
-    fn deliver(&mut self, mut mail: Mail) {
+    fn deliver(&mut self, now: Instant, mut mail: Mail) {
         for unit in &mut self.units {
             let name = &unit.member.name;
             // Duties for an earlier session may come from temperatures of before a sleep.
@@ -176,6 +176,9 @@ impl Worker {
             unit.picture = mail.pictures.remove(name).or(unit.picture.take());
             unit.frame = mail.frames.remove(name).or(unit.frame.take());
             unit.stats = mail.stats.remove(name).or(unit.stats.take());
+            if let Some(upload) = mail.uploads.remove(name) {
+                unit.store(now, upload);
+            }
         }
     }
 }
@@ -221,6 +224,8 @@ struct Unit {
     settings: Option<ScreenSettings>,
     stats: Option<Stats>,
     panel: Option<PanelSettings>,
+    /// When the next part of a picture for the panel is due.
+    upload_at: Option<Instant>,
 }
 
 impl Unit {
@@ -253,6 +258,7 @@ impl Unit {
             settings: None,
             stats: None,
             panel: None,
+            upload_at: None,
         }
     }
 
@@ -294,6 +300,7 @@ impl Unit {
         }
         self.keep_alive(now)
             || self.show_picture(now)
+            || self.store_part(now)
             || self.show_stats(now)
             || self.show_frame(now)
     }
@@ -308,7 +315,7 @@ impl Unit {
         }
         let speeds = (self.cools || self.has_sensors).then_some(self.speeds_at);
         let frame = self.frame.as_ref().map(|_| self.frame_at);
-        speeds.into_iter().chain(frame).min()
+        speeds.into_iter().chain(frame).chain(self.upload_at).min()
     }
 
     // Start and end
@@ -387,9 +394,9 @@ impl Unit {
         let Some(session) = &mut self.session else {
             return;
         };
-        let layouts = session.panel().ok().flatten().map(|p| p.layouts());
-        let panel = layouts.map(|layouts| PanelInfo {
-            layouts,
+        let spec = session.panel().ok().flatten().map(|p| p.spec());
+        let panel = spec.map(|spec| PanelInfo {
+            spec,
             card: panels::card(&self.shared.system.sys, &self.member.found),
         });
         let channels = session.channels().to_vec();
@@ -410,6 +417,7 @@ impl Unit {
         self.settings = None;
         self.stats = None;
         self.panel = None;
+        self.upload_at = None;
 
         let rules = &self.member.entry.info.cooling;
         let roles = &self.config.roles;
@@ -453,6 +461,7 @@ impl Unit {
                 })
                 .collect();
             device.screen = info.screen;
+            device.storing = None;
             status.channels = channels;
             status.panel = panel;
             status.readings = info
@@ -517,6 +526,7 @@ impl Unit {
         self.shared.board.update(&self.member.name, |status| {
             status.device.state = state;
             status.device.error = error;
+            status.device.storing = None;
             for channel in &mut status.device.channels {
                 (channel.percent, channel.rpm, channel.stalled) = (None, None, false);
             }
@@ -730,7 +740,69 @@ impl Unit {
         true
     }
 
+    fn store(&mut self, now: Instant, upload: Upload) {
+        let panel = match &mut self.session {
+            Some(session) => session.panel(),
+            None => Ok(None),
+        };
+        let started = match panel {
+            Ok(Some(panel)) => panel.start_upload(upload),
+            Ok(None) => return self.publish(|d| d.storing = None),
+            Err(error) => Err(error),
+        };
+        match started {
+            Ok(()) => {
+                tracing::info!("storing a picture");
+                // What the look wants is set again afterwards.
+                self.panel = None;
+                self.upload_at = Some(now);
+            }
+            Err(error) => {
+                self.publish(|d| d.storing = None);
+                self.note(&format!("picture not stored: {error}"));
+            }
+        }
+    }
+
+    /// Sends the next part of the picture, if it is due.
+    fn store_part(&mut self, now: Instant) -> bool {
+        let (Some(session), Some(at)) = (&mut self.session, self.upload_at) else {
+            return false;
+        };
+        if now < at {
+            return false;
+        }
+        let progress = match session.panel() {
+            Ok(Some(panel)) => panel.upload_step(),
+            Ok(None) => Ok(Progress::Done),
+            Err(error) => Err(error),
+        };
+        self.upload_at = None;
+        match progress {
+            Ok(Progress::Busy { percent, wait }) => {
+                // The time of the transfer does not count.
+                let spent = now.max(Instant::now());
+                self.upload_at = Some(spent + wait);
+                self.worked(now);
+                self.publish(|d| d.storing = Some(percent));
+            }
+            Ok(Progress::Done) => {
+                tracing::info!("the picture is stored");
+                self.worked(now);
+                self.publish(|d| d.storing = None);
+            }
+            Err(error) => {
+                tracing::error!("the picture is incomplete, store it again after a restart");
+                self.failed(now, &error);
+            }
+        }
+        true
+    }
+
     fn show_stats(&mut self, now: Instant) -> bool {
+        if self.upload_at.is_some() {
+            return false;
+        }
         let (Some(session), Some((settings, stats))) = (&mut self.session, self.stats.take())
         else {
             return false;

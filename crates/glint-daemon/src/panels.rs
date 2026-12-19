@@ -2,16 +2,20 @@
 //!
 //! A thread of its own, so a graphics driver that hangs holds up nothing else.
 
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use glint_core::bus::Found;
-use glint_core::device::PanelStats;
+use glint_core::device::{PanelStats, Upload};
+use glint_core::{DeviceError, Frame};
+use glint_effects::screen::Clip;
 use nvml_wrapper::enum_wrappers::device::{Clock, TemperatureSensor};
 use nvml_wrapper::{Device, Nvml};
 
 use crate::lock;
+use crate::look::User;
 use crate::shared::Shared;
 
 /// As often as the software of the vendor.
@@ -69,6 +73,48 @@ impl Panels {
             self.problem = problem;
         }
     }
+}
+
+/// Starts to write a picture into the memory of a panel. The device thread goes on with it.
+pub fn store(shared: &Shared, user: User, device: &str, path: &str) -> Result<(), String> {
+    let status = shared.board.get(device).filter(|s| s.running());
+    let status = status.ok_or_else(|| format!("`{device}` is not running"))?;
+    let (Some(mailbox), Some(panel)) = (status.mailbox, status.panel) else {
+        return Err(format!("`{device}` stores no pictures"));
+    };
+    let file = user.read_picture(Path::new(path));
+    let file = file.map_err(|e| format!("{path}: {e}"))?;
+    // A picture that breaks a decoder does not stop the daemon.
+    let encoded = catch_unwind(AssertUnwindSafe(|| {
+        let (width, height) = panel.spec.size;
+        let clip = Clip::from_bytes(&file, width, height).map_err(|e| e.to_string())?;
+        encode(&clip, panel.spec.encode)
+    }));
+    let encoded = encoded.unwrap_or_else(|_| Err("this picture cannot be read".into()));
+    let upload = encoded.map_err(|e| format!("{path}: {e}"))?;
+    let mut free = false;
+    shared.board.update(device, |status| {
+        free = status.running() && status.device.storing.is_none();
+        if free {
+            status.device.storing = Some(0);
+            status.device.error = None;
+        }
+    });
+    if !free {
+        return Err(format!("`{device}` is storing a picture already"));
+    }
+    mailbox.post_upload(device, upload);
+    Ok(())
+}
+
+type Encode = fn(&[Frame], Duration) -> Result<Upload, DeviceError>;
+
+/// The panel has one delay for all frames, so the whole animation keeps its length.
+fn encode(clip: &Clip, encode: Encode) -> Result<Upload, String> {
+    let frames: Vec<_> = clip.frames().iter().map(|(f, _)| f.clone()).collect();
+    let total: Duration = clip.frames().iter().map(|(_, delay)| *delay).sum();
+    let delay = total / u32::try_from(frames.len().max(1)).unwrap_or(u32::MAX);
+    encode(&frames, delay).map_err(|e| e.to_string())
 }
 
 /// The PCI address of the graphics card behind an I2C node, such as `0000:01:00.0`.

@@ -211,10 +211,43 @@ pub struct PanelSettings {
     pub interval: u8,
 }
 
+/// What a panel can show and store.
+#[derive(Debug, Clone, Copy)]
+pub struct PanelSpec {
+    /// Numbers of the layouts.
+    pub layouts: &'static [u8],
+    /// Those that show a stored picture.
+    pub stored: &'static [u8],
+    /// Width and height of stored pictures.
+    pub size: (u16, u16),
+    /// Prepares pictures of that size with one delay for all. Sends nothing.
+    pub encode: fn(&[Frame], Duration) -> Result<Upload>,
+}
+
+/// A picture or animation, as the panel stores it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Upload {
+    pub data: Vec<u8>,
+    /// 0 for a still picture.
+    pub frames: u16,
+    pub delay_ms: u8,
+}
+
+/// How far an upload is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Progress {
+    Busy { percent: u8, wait: Duration },
+    Done,
+}
+
 /// A screen that can only show built-in layouts without writing flash.
 pub trait Panel {
-    /// Numbers of the built-in layouts.
-    fn layouts(&self) -> &'static [u8];
+    fn spec(&self) -> PanelSpec;
     fn configure(&mut self, settings: &PanelSettings) -> Result<()>;
     fn show_stats(&mut self, stats: &PanelStats) -> Result<()>;
+    /// Writes flash, which wears out, and replaces the stored picture of the same kind. So this is
+    /// only for a direct request of the user. Sends nothing yet.
+    fn start_upload(&mut self, upload: Upload) -> Result<()>;
+    /// Sends the next part of the upload. To be called again after the time in [`Progress::Busy`].
+    fn upload_step(&mut self) -> Result<Progress>;
 }

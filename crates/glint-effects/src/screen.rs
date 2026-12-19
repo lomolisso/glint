@@ -7,6 +7,7 @@ use std::{error, fs};
 
 use glint_core::Frame;
 use image::codecs::gif::GifDecoder;
+use image::codecs::png::PngDecoder;
 use image::imageops::{self, FilterType};
 use image::{
     AnimationDecoder, ImageDecoder, ImageFormat, ImageReader, Limits, RgbImage, RgbaImage,
@@ -35,12 +36,22 @@ pub struct Clip {
 }
 
 impl Clip {
-    /// Reads a PNG, JPEG or GIF. Size and number of frames are limited.
+    /// Reads a PNG, also an animated one, a JPEG or a GIF. Size and number of frames are limited.
     /// The picture is stretched to the screen. Transparent parts become black.
     pub fn load(path: &Path, width: u16, height: u16) -> Result<Self, Error> {
         read(path)
             .and_then(|file| Self::decode(&file, width, height))
             .map_err(|e| Error::Invalid(format!("{}: {e}", path.display())))
+    }
+
+    /// The same for the contents of a file.
+    pub fn from_bytes(file: &[u8], width: u16, height: u16) -> Result<Self, Error> {
+        Self::decode(file, width, height).map_err(|e| Error::Invalid(e.to_string()))
+    }
+
+    /// Every frame, and how long it stays.
+    pub fn frames(&self) -> &[(Frame, Duration)] {
+        &self.frames
     }
 
     fn decode(file: &[u8], width: u16, height: u16) -> Result<Self, Box<dyn error::Error>> {
@@ -50,6 +61,12 @@ impl Clip {
         limits.max_alloc = Some(MAX_ALLOC);
 
         let mut reader = ImageReader::new(Cursor::new(file)).with_guessed_format()?;
+        if reader.format() == Some(ImageFormat::Png) {
+            let decoder = PngDecoder::with_limits(Cursor::new(file), limits.clone())?;
+            if decoder.is_apng()? {
+                return Self::animated_png(decoder, width, height);
+            }
+        }
         if reader.format() != Some(ImageFormat::Gif) {
             reader.limits(limits);
             let picture = reader.decode()?.into_rgba8();
@@ -76,6 +93,36 @@ impl Clip {
                 delay => delay,
             };
             frames.push((scale(frame.buffer(), width, height), delay));
+        }
+        Ok(Self { frames })
+    }
+
+    /// The file does not tell the number of its frames in time, so they are counted on the way.
+    fn animated_png(
+        decoder: PngDecoder<Cursor<&[u8]>>,
+        width: u16,
+        height: u16,
+    ) -> Result<Self, Box<dyn error::Error>> {
+        let (wide, high) = decoder.dimensions();
+        let pixels = u64::from(wide) * u64::from(high);
+        let most = MAX_FRAMES.min((MAX_PIXELS / pixels.max(1)) as usize);
+        let mut frames = Vec::new();
+        for frame in decoder.apng()?.into_frames() {
+            if frames.len() == most {
+                return Err(format!("more than {most} frames of {wide}x{high}").into());
+            }
+            let frame = frame?;
+            let delay = match Duration::from(frame.delay()) {
+                Duration::ZERO => NO_DELAY,
+                delay => delay,
+            };
+            frames.push((scale(frame.buffer(), width, height), delay));
+        }
+        if let [(_, delay)] = frames.as_mut_slice() {
+            *delay = STILL;
+        }
+        if frames.is_empty() {
+            return Err("no frames".into());
         }
         Ok(Self { frames })
     }
@@ -184,6 +231,27 @@ mod tests {
         }
         drop(encoder);
         file
+    }
+
+    /// Red, then green, made with `ffmpeg` at 4 frames per second.
+    const ANIMATED_PNG: &[u8] = include_bytes!("animated.png");
+
+    #[test]
+    fn an_animated_png_is_an_animation() {
+        let clip = Clip::from_bytes(ANIMATED_PNG, 4, 4).unwrap();
+        let expected = [(solid(RED, 4, 4), ms(250)), (solid(GREEN, 4, 4), ms(250))];
+        assert!(clip.frames() == expected, "{:?}", clip.frames());
+        let cut = &ANIMATED_PNG[..ANIMATED_PNG.len() - 40];
+        assert!(Clip::from_bytes(cut, 4, 4).is_err());
+    }
+
+    /// A picture that has the size of the screen already loses nothing.
+    #[test]
+    fn a_fitting_picture_stays_the_same() {
+        let picture = RgbaImage::from_fn(8, 4, |x, y| Rgba([x as u8 * 31, y as u8 * 63, 5, 255]));
+        let clip = Clip::from_bytes(&png(&picture), 8, 4).unwrap();
+        let rgb: Vec<u8> = picture.pixels().flat_map(|p| [p[0], p[1], p[2]]).collect();
+        assert_eq!(clip.frames()[0].0.rgb, rgb);
     }
 
     fn png(picture: &RgbaImage) -> Vec<u8> {

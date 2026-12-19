@@ -56,6 +56,8 @@ pub struct Device {
     pub channels: Vec<Channel>,
     pub sensors: Vec<Sensor>,
     pub screen: Option<(u16, u16)>,
+    /// How much of a picture is stored, in percent.
+    pub storing: Option<u8>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

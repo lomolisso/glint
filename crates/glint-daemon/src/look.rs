@@ -270,15 +270,19 @@ fn check(look: Look, board: &Board) -> Result<Show, String> {
         if !seen.insert(device) {
             return Err(format!("`{device}` is in the look twice"));
         }
-        let settings = panel_settings(panel)?;
+        let mut settings = panel_settings(panel)?;
         if let Some(status) = running.get(device) {
             let info = status.panel.as_ref();
             let info = info.ok_or_else(|| format!("`{device}` has no panel for live values"))?;
-            if !info.layouts.contains(&settings.layout) {
+            let layouts = info.spec.layouts;
+            if !layouts.contains(&settings.layout) {
                 return Err(format!(
-                    "`{device}` has no layout {}, use one of {:?}",
-                    settings.layout, info.layouts
+                    "`{device}` has no layout {}, use one of {layouts:?}",
+                    settings.layout
                 ));
+            }
+            if panel.values.is_none() && info.spec.stored.contains(&settings.layout) {
+                settings.shown = [false; 8];
             }
         }
         panels.push((device.clone(), settings));
@@ -482,7 +486,7 @@ impl User {
 
     /// Reads a picture with the rights of the user, not with those of the daemon. Additional groups
     /// of the user do not count.
-    fn read_picture(self, path: &Path) -> Result<Vec<u8>, String> {
+    pub fn read_picture(self, path: &Path) -> Result<Vec<u8>, String> {
         if !geteuid().is_root() || self.uid == 0 {
             return read_picture(path);
         }

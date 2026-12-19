@@ -21,6 +21,7 @@ type Sensor (name: string, celsius: ?float)
 # released: in its own control. failed: given up, see `error`.
 type State (unsupported, disabled, running, released, failed)
 
+# `storing` is how much of a picture is written, in percent, see StorePicture.
 # `release` says how the device returns to its own behavior. With `none` its last lights stay.
 type Device (
   name: string,
@@ -34,7 +35,8 @@ type Device (
   zones: []Zone,
   channels: []Channel,
   sensors: []Sensor,
-  screen: ?[]int
+  screen: ?[]int,
+  storing: ?int
 )
 
 # A run of LEDs: the first and last one counted from 0, backwards if first > last, or the whole zone.
@@ -61,7 +63,7 @@ type Screen (device: string, picture: string, brightness: ?int, rotation: ?int)
 
 # Live values on a panel of a graphics card. `values` are `temperature`, `core-clock`, `core-load`,
 # `fan-speed`, `memory-clock`, `memory-load` and `power`, all of them if left out. They take turns,
-# each for `interval` seconds.
+# each for `interval` seconds. Layouts that show a stored picture have none unless they are named.
 type Panel (device: string, layout: ?int, values: ?[]string, interval: ?int, on: ?bool)
 
 # Everything that can be seen. LEDs that no light mentions are off, except on devices with a risk,
@@ -92,6 +94,11 @@ method Resume() -> ()
 
 # Reads the configuration file again. Nothing changes on an error.
 method Reload() -> ()
+
+# Writes a PNG, JPEG or GIF file into the memory of a panel and replaces the stored picture of the same
+# kind. For root only, because that memory wears out. Returns when the writing begins. It goes on until
+# `storing` is null, which takes minutes. After an error the device has failed.
+method StorePicture(device: string, picture: string) -> ()
 
 error NoSuchDevice (device: string)
 error Invalid (message: string)

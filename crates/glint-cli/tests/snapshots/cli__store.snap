@@ -1,0 +1,10 @@
+---
+source: crates/glint-cli/tests/cli.rs
+expression: output
+---
+exit: 0
+--- stdout ---
+--- stderr ---
+
+40 percent
+Stored. Look at the panel, because glint cannot check the picture.

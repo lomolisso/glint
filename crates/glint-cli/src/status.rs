@@ -128,6 +128,7 @@ mod tests {
             channels: Vec::new(),
             sensors: Vec::new(),
             screen: None,
+            storing: None,
         }
     }
 

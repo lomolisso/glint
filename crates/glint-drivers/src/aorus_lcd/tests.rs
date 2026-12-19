@@ -2,7 +2,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use glint_core::bus::Match;
-use glint_core::device::{PanelSettings, PanelStats};
+use glint_core::device::{PanelSettings, PanelStats, Progress, Upload};
 use glint_core::recording::{Kind, Transfer, unhex};
 use glint_core::testing::Fake;
 use glint_core::testing::suite::{Fixture, Mark};
@@ -10,6 +10,7 @@ use glint_core::transport::I2cIo;
 use glint_core::{Device, DeviceError, TransportError};
 use proptest::prelude::*;
 
+use super::picture::{self, tests::frame};
 use super::wire::{self, Packet, Query};
 use super::{RESYNC, open};
 
@@ -85,7 +86,7 @@ fn mark(transfer: &Transfer) -> Option<Mark> {
     }
     let parameters = match data[0] {
         0xd6 | 0xd7 | 0xde | 0xdf => 0,
-        0xe5 if [1, 2, 3, 7].contains(&data[5]) => 1,
+        0xe5 if (1..=7).contains(&data[5]) => 1,
         0xe7 if [1, 2].contains(&data[5]) => 1,
         0xe1 => 9,
         0xe3 => 13,
@@ -205,11 +206,11 @@ fn init_refuses_a_panel_in_an_upload() {
 }
 
 #[test]
-fn only_built_in_layouts_are_accepted() {
+fn only_known_layouts_are_accepted() {
     for layout in 0..=u8::MAX {
         let fake = panel(FIRMWARE, IDLE);
         let result = configure(started(&fake).as_mut(), PanelSettings { layout, ..SETTINGS });
-        assert_eq!(result.is_ok(), [1, 2, 3, 7].contains(&layout), "{layout}");
+        assert_eq!(result.is_ok(), (1..=7).contains(&layout), "{layout}");
         assert_eq!(fake.calls() == INIT, result.is_err(), "{layout}");
     }
 }
@@ -313,7 +314,8 @@ fn the_fixture_marks_forbidden_traffic() {
     };
     assert!(persistent(&[0; 256]), "a raw page");
     assert!(persistent(&wire::power(true)[..8]), "a short command");
-    assert!(persistent(&wire::layout(4)), "an uploaded picture");
+    assert!(persistent(&wire::layout(10)), "takes turns");
+    assert!(persistent(&wire::upload(true)), "an upload");
 }
 
 /// The other chip on this adapter controls the lights.
@@ -354,6 +356,112 @@ proptest! {
             prop_assert_eq!(mark(&transfer), Some(Mark::Lighting));
             prop_assert!(!transfer.data.windows(4).any(|w| w == [0x01, 0x81, 0xfe, 0x7e]));
         }
+    }
+}
+
+fn still() -> Upload {
+    let picture = frame(|i| [i as u8, 7, 9]);
+    picture::encode(&[picture], Duration::ZERO).unwrap()
+}
+
+fn animation() -> Upload {
+    let frames = [frame(|i| [(i / 99) as u8, 0, 0]), frame(|_| [0, 0, 250])];
+    picture::encode(&frames, Duration::from_millis(80)).unwrap()
+}
+
+/// All steps of an upload. Returns the pauses between them.
+fn store(device: &mut dyn Device, upload: Upload) -> Result<Vec<Duration>, DeviceError> {
+    let panel = device.panel().unwrap();
+    panel.start_upload(upload)?;
+    let mut pauses = Vec::new();
+    let mut before = 0;
+    while let Progress::Busy { percent, wait } = panel.upload_step()? {
+        assert!((before..=100).contains(&percent));
+        before = percent;
+        pauses.push(wait);
+    }
+    Ok(pauses)
+}
+
+/// From the analysis of the vendor software, the second one for a file that comes with it.
+#[test]
+fn upload_headers_match_the_test_vectors() {
+    let vendor = Upload {
+        data: vec![0; 3_029_880],
+        frames: 32,
+        delay_ms: 100,
+    };
+    for (upload, hex, seconds) in [
+        (still(), "f1cb55ac3801f2580001000001aa0000000200", 5),
+        (vendor, "f1cb55ac38000000000200002e3c0020640200", 95),
+    ] {
+        let mut expected = unhex(hex).unwrap();
+        expected.resize(256, 0);
+        assert_eq!(wire::upload_header(&upload).as_slice(), expected);
+        assert_eq!(wire::erase_time(&upload), Duration::from_secs(seconds));
+    }
+    assert_eq!(wire::upload(true)[..7], [0xf2, 0xcb, 0x55, 0xac, 0x38, 1, 0]);
+    assert_eq!(wire::upload(false)[..7], [0xf2, 0xcb, 0x55, 0xac, 0x38, 2, 0]);
+}
+
+#[test]
+fn an_upload_sends_every_page_once_between_its_marks() {
+    for (upload, layout) in [(still(), 4), (animation(), 6)] {
+        let fake = panel(FIRMWARE, IDLE);
+        let mut device = started(&fake);
+        let pauses = store(device.as_mut(), upload.clone()).unwrap();
+        assert!(pauses.contains(&wire::erase_time(&upload)));
+        let log = fake.log().split_off(INIT);
+        let writes: Vec<_> = log.iter().filter(|t| t.kind == Kind::RawWrite).collect();
+        let data = |t: &&Transfer| t.data.clone();
+        let mut expected = vec![Query::Upload.packet()];
+        expected.extend((layout == 6).then(|| wire::layout(6)));
+        expected.push(wire::upload(true));
+        expected.push(wire::upload_header(&upload));
+        let pages = picture::page_count(&upload);
+        expected.extend((0..pages).map(|n| picture::page(&upload, n)));
+        expected.push(wire::upload(false));
+        expected.push(Query::Upload.packet());
+        expected.extend([wire::layout(1), wire::layout(layout)]);
+        assert!(writes.iter().map(data).eq(expected), "layout {layout}");
+        show(device.as_mut(), STATS).unwrap();
+    }
+}
+
+#[test]
+fn nothing_else_is_sent_during_an_upload() {
+    let fake = panel(FIRMWARE, IDLE);
+    let mut device = started(&fake);
+    let panel = device.panel().unwrap();
+    panel.start_upload(still()).unwrap();
+    for _ in 0..10 {
+        panel.upload_step().unwrap();
+    }
+    let calls = fake.calls();
+    assert!(panel.start_upload(still()).is_err());
+    assert!(panel.show_stats(&STATS).is_err());
+    assert!(panel.configure(&SETTINGS).is_err());
+    // Nothing tells the panel to stop, it ends the upload itself.
+    device.release(None).unwrap();
+    assert!(show(device.as_mut(), STATS).is_err());
+    assert_eq!(fake.calls(), calls);
+}
+
+#[test]
+fn an_upload_stops_at_the_first_error() {
+    // Two for the question, then begin, header and the pages, or the question at the end.
+    let pages = picture::page_count(&still());
+    for at in [0, 1, 2, 3, 4, 100, 3 + pages, 4 + pages, 5 + pages, 8 + pages] {
+        let fake = panel(FIRMWARE, IDLE).fail_at(INIT + at);
+        let mut device = started(&fake);
+        assert!(store(device.as_mut(), still()).is_err(), "{at}");
+        let calls = fake.calls();
+        assert_eq!(calls, INIT + at + 1);
+        let panel = device.panel().unwrap();
+        assert_eq!(panel.upload_step(), Ok(Progress::Done));
+        assert!(panel.show_stats(&STATS).is_err());
+        assert!(store(device.as_mut(), still()).is_err());
+        assert_eq!(fake.calls(), calls, "{at}");
     }
 }
 

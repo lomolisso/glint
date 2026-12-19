@@ -258,3 +258,34 @@ fn check_names_the_mistake() {
     fs::write(dir.path().join("x.toml"), "schema = 2").unwrap();
     insta::assert_snapshot!(run(&dir, &["check", "x.toml"]));
 }
+
+#[test]
+fn a_picture_is_stored_after_a_yes() {
+    let dir = tempfile::tempdir().unwrap();
+    let args = ["store", "card-lcd", "cat.gif"];
+    insta::assert_snapshot!("store_without_an_answer", run(&dir, &args));
+
+    let asked = std::sync::atomic::AtomicUsize::new(0);
+    let daemon = daemon(&dir, move |call| {
+        if call.method.ends_with("StorePicture") {
+            return vec![good(json!({}))];
+        }
+        let storing = match asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst) {
+            0 => json!(40),
+            _ => Value::Null,
+        };
+        let mut devices = devices();
+        devices["devices"][0]["name"] = json!("card-lcd");
+        devices["devices"][0]["storing"] = storing;
+        vec![good(devices)]
+    });
+    let output = run(&dir, &[&args[..], &["--yes"]].concat());
+    insta::assert_snapshot!("store", output);
+    let calls = daemon.join().unwrap();
+    assert_eq!(calls.len(), 3);
+    let picture = dir.path().join("cat.gif");
+    assert_eq!(
+        calls[0].parameters,
+        json!({ "device": "card-lcd", "picture": picture.to_str().unwrap() })
+    );
+}

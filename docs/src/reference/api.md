@@ -59,6 +59,7 @@ glint.set_look(&look)?;
 | `set_frame` | One color per LED of a device, for your own animations |
 | `release`, `resume` | Give control of all devices back, take it again. For root |
 | `reload` | Read the configuration file again. For root |
+| `store_picture` | Write a picture into the memory of a panel, see `storing` of the device for the end. For root |
 
 Every call except `set_frame` waits for its answer, at most 30 seconds. `Client::connect` uses the path in the environment
 variable `GLINT_SOCKET` if it is set. The messages of `glint_client::Error` say what to do next.

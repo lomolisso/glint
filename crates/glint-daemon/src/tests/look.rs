@@ -9,7 +9,8 @@ use glint_core::device::PanelStats;
 
 use super::rig::{Bench, Rig};
 use crate::lights::Lights;
-use crate::panels::Panels;
+use crate::look::User;
+use crate::panels::{self, Panels};
 
 fn light(effect: &str, colors: &[&str], order: &[(&str, &str)]) -> Light {
     Light {
@@ -326,7 +327,7 @@ fn mistakes_in_a_panel_are_errors() {
         result.unwrap_err()
     };
     for (error, problem) in [
-        (wrong(|p| p.layout = Some(4)), "use one of [1, 7]"),
+        (wrong(|p| p.layout = Some(4)), "use one of [1, 6, 7]"),
         (wrong(|p| p.interval = Some(0)), "at least 1 second"),
         (
             wrong(|p| p.values = Some(vec!["frame-rate".into()])),
@@ -346,6 +347,89 @@ fn mistakes_in_a_panel_are_errors() {
     };
     let error = bench.shared.scene.set(twice, &bench.shared.board);
     assert!(error.unwrap_err().contains("twice"));
+}
+
+#[test]
+fn a_picture_is_stored_while_values_wait() {
+    let rig = Rig::new(&["toy-panel", "toy-light"]);
+    rig.insert_card("toy-panel");
+    let (mut bench, _) = started(&rig);
+    let shared = bench.shared.clone();
+    let mut feed = Panels::new(shared.clone());
+    shared.scene.set(values(panel()), &shared.board).unwrap();
+    feed.step();
+    bench.settle();
+    let shown = rig.hardware("toy-panel").stats.len();
+
+    let picture = rig.path("red.png");
+    fs::write(&picture, RED_DOT).unwrap();
+    let store = |device: &str, file: &str| {
+        let path = rig.path(file);
+        panels::store(&shared, User::me(), device, path.to_str().unwrap())
+    };
+    fs::write(rig.path("text"), "no picture").unwrap();
+    for (device, file, problem) in [
+        ("toy-light", "red.png", "stores no pictures"),
+        ("missing", "red.png", "not running"),
+        ("toy-panel", "missing", "No such file"),
+        ("toy-panel", "text", "text: "),
+    ] {
+        let error = store(device, file).unwrap_err();
+        assert!(error.contains(problem), "{error}");
+    }
+    assert_eq!(bench.status("toy-panel").storing, None);
+
+    store("toy-panel", "red.png").unwrap();
+    assert_eq!(bench.status("toy-panel").storing, Some(0));
+    assert!(
+        store("toy-panel", "red.png")
+            .unwrap_err()
+            .contains("already")
+    );
+    rig.hardware("toy-panel").panel.clear();
+    feed.step();
+    bench.settle();
+    assert_eq!(rig.hardware("toy-panel").stored, [255]);
+    assert_eq!(rig.hardware("toy-panel").stats.len(), shown);
+    assert_eq!(bench.status("toy-panel").storing, Some(50));
+    bench.pass(Duration::from_secs(2));
+    let status = bench.status("toy-panel");
+    assert_eq!((status.storing, status.error), (None, None));
+    let hardware = rig.hardware("toy-panel");
+    assert!(!hardware.panel.is_empty(), "the look is back");
+    assert_eq!(hardware.stats.len(), shown + 1);
+}
+
+#[test]
+fn a_picture_that_fails_is_reported() {
+    let rig = Rig::new(&["toy-panel"]);
+    let (mut bench, _) = started(&rig);
+    let picture = rig.path("red.png");
+    fs::write(&picture, RED_DOT).unwrap();
+    let path = picture.to_str().unwrap();
+    panels::store(&bench.shared, User::me(), "toy-panel", path).unwrap();
+    rig.unplug("toy-panel");
+    bench.settle();
+    let status = bench.status("toy-panel");
+    assert_eq!((status.state, status.storing), (State::Failed, None));
+    assert!(status.error.is_some());
+}
+
+#[test]
+fn a_stored_picture_is_shown_without_values() {
+    let rig = Rig::new(&["toy-panel"]);
+    let (mut bench, _) = started(&rig);
+    let shared = bench.shared.clone();
+    let mut feed = Panels::new(shared.clone());
+    let picture = Panel {
+        layout: Some(6),
+        ..panel()
+    };
+    shared.scene.set(values(picture), &shared.board).unwrap();
+    feed.step();
+    bench.settle();
+    let plain = [1, 6, 5, 0, 0, 0, 0, 0, 0, 0, 0];
+    assert_eq!(rig.hardware("toy-panel").panel, plain);
 }
 
 /// Reads the card of this computer, and changes nothing on it.

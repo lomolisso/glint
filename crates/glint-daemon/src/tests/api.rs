@@ -60,15 +60,21 @@ fn every_method_of_the_interface_file_is_served() {
     let names = glint_client::INTERFACE.lines();
     let names = names.filter_map(|l| l.strip_prefix("method ")?.split('(').next());
     let names: Vec<_> = names.collect();
-    assert_eq!(names.len(), 8);
+    assert_eq!(names.len(), 9);
     for name in names {
         let parameters = match name {
             "SetLook" => json!({ "look": {} }),
             "SetFrame" => json!({ "device": "toy-hub", "colors": "000000000000000000" }),
+            "StorePicture" => json!({ "device": "toy-hub", "picture": "/x" }),
             _ => Value::Null,
         };
         let reply = client.call(name, parameters);
-        let expected = (name == "Watch").then_some("org.varlink.service.ExpectedMore");
+        let expected = match name {
+            "Watch" => Some("org.varlink.service.ExpectedMore"),
+            // It has no panel.
+            "StorePicture" => Some("dev.glint.Control.Invalid"),
+            _ => None,
+        };
         assert_eq!(reply.error.as_deref(), expected, "{name}");
     }
 }

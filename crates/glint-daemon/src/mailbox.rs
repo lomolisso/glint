@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use glint_core::device::{PanelSettings, PanelStats, ScreenSettings};
+use glint_core::device::{PanelSettings, PanelStats, ScreenSettings, Upload};
 use glint_core::{Duty, Frame, Rgb};
 
 use crate::lock;
@@ -45,6 +45,7 @@ pub struct Mail {
     pub pictures: BTreeMap<String, Picture>,
     pub frames: BTreeMap<String, Vec<Rgb>>,
     pub stats: BTreeMap<String, Stats>,
+    pub uploads: BTreeMap<String, Upload>,
 }
 
 #[derive(Default)]
@@ -102,6 +103,12 @@ impl Mailbox {
     pub fn post_stats(&self, device: &str, stats: Stats) {
         self.change(|state| {
             state.mail.stats.insert(device.into(), stats);
+        });
+    }
+
+    pub fn post_upload(&self, device: &str, upload: Upload) {
+        self.change(|state| {
+            state.mail.uploads.insert(device.into(), upload);
         });
     }
 

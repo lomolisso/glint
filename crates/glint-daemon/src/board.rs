@@ -8,7 +8,7 @@ use std::time::Instant;
 use glint_client::types::{self, State};
 use glint_core::bus::Found;
 use glint_core::data::{Detected, Verification};
-use glint_core::device::SensorInfo;
+use glint_core::device::{PanelSpec, SensorInfo};
 use glint_core::types::READING_MAX_AGE;
 use glint_core::{Celsius, CoolingChannel, ReleaseKind};
 
@@ -35,7 +35,7 @@ impl SensorReading {
 /// A panel that draws live values by itself.
 #[derive(Debug, Clone)]
 pub struct PanelInfo {
-    pub layouts: &'static [u8],
+    pub spec: PanelSpec,
     /// PCI address of its graphics card.
     pub card: Option<String>,
 }
@@ -90,6 +90,7 @@ impl Status {
                 channels: Vec::new(),
                 sensors: Vec::new(),
                 screen: None,
+                storing: None,
             },
             session: 0,
             channels: Vec::new(),

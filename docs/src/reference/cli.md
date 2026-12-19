@@ -12,12 +12,13 @@ glint <COMMAND>
 | [`color`](#glint-color) | Yes | Shows one color on every LED |
 | [`look`](#glint-look) | Yes | Shows or sets what lights and screens do |
 | [`suspend`, `resume`](#glint-suspend-and-glint-resume) | Yes | Gives all devices back, takes them again |
+| [`store`](#glint-store) | Yes | Writes a picture into the memory of a panel |
 | [`reload`](#glint-reload) | Yes | Makes the daemon read its configuration again |
 | [`check`](#glint-check) | No | Checks a data file |
 | [`release`](#glint-release) | No, it must be stopped | Returns devices to their own control after a crash |
 
 Commands that need the daemon work for root and members of the group `glint`, except `suspend`,
-`resume` and `reload`, which need root. They use the socket in
+`resume`, `reload` and `store`, which need root. They use the socket in
 the environment variable `GLINT_SOCKET` if it is set, else `/run/glint/glint.sock`.
 
 A command exits with 0 if it worked. Otherwise it prints what went wrong and what to do next.
@@ -151,6 +152,15 @@ zone of a present device, is an error.
 before the computer sleeps. `resume` takes control again. Both need root.
 
 Memory modules and graphics card lights cannot be released. They keep their last colors.
+
+## glint store
+
+```console
+$ sudo glint store gigabyte-aorus-rtx-4090-master-lcd wave.gif
+```
+
+Writes a picture into the memory of a panel and waits for the end. Asks first, `--yes` skips the
+question. That memory wears out, see [Store a picture](../guide/screens.md#store-a-picture).
 
 ## glint reload
 

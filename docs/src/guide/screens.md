@@ -1,8 +1,6 @@
 # Screens
 
-Two kinds of screen need to be told apart, because one of them stores every picture permanently.
-
-What they show is part of the [look](lighting.md):
+Two kinds of screen need to be told apart, because one of them stores every picture permanently. What they show is part of the [look](lighting.md):
 
 ```toml
 [[screens]]
@@ -21,11 +19,11 @@ interval = 5
 | Screen | Pictures | What glint shows |
 |---|---|---|
 | Corsair LCD cap, 480x480 | Sent live, nothing is stored | Pictures and animations |
-| AORUS LCD Edge View | Each one is written to flash memory | Built-in layouts with live values |
+| AORUS LCD Edge View, 320x170 | Each one is written to flash memory | Live values, a clock, or the stored picture |
 
 ## Corsair LCD cap
 
-glint reads PNG, JPEG and GIF files, scales them to the screen and sends them as JPEG. An
+glint reads PNG, JPEG and GIF files, also animated PNG, scales them to the screen and sends them as JPEG. An
 animation keeps the delays of its file and repeats.
 
 A picture may have up to 64 MiB, 4096 pixels per side and 300 frames. The daemon keeps its own copy, so
@@ -43,8 +41,8 @@ second.
 
 | Field | Meaning |
 |---|---|
-| `layout` | 1, 2 or 3 for live values, 7 for a clock. 1 if left out |
-| `values` | `temperature`, `core-clock`, `core-load`, `fan-speed`, `memory-clock`, `memory-load`, `power`. All if left out |
+| `layout` | 1, 2 or 3 for live values, 4, 5 or 6 for the stored picture, text or animation, 7 for a clock. 1 if left out |
+| `values` | `temperature`, `core-clock`, `core-load`, `fan-speed`, `memory-clock`, `memory-load`, `power`. If left out: none on layouts 4 to 6, else all |
 | `interval` | Seconds until the next value, 1 to 255. 5 if left out |
 | `on` | `false` turns the panel off |
 
@@ -52,6 +50,25 @@ second.
 - Values that cannot be read show as 0.
 - When glint stops, the panel keeps the last values until glint or a power cycle changes them.
 - Without an entry in the look, glint only asks the panel for its version and state.
+- Changing the layout erases nothing. With `layout = 6` a stored animation is back.
+
+### Store a picture
+
+```console
+$ sudo glint store gigabyte-aorus-rtx-4090-master-lcd wave.gif
+```
+
+This replaces the stored picture, or for an animation the stored animation. **Keep the file**, because
+no way is known to read a picture back from the panel.
+
+- It takes about half a minute for a picture and several minutes for an animation.
+- Do not suspend or switch off the computer meanwhile. After a break the picture is incomplete. Wait a
+  minute, restart `glintd` and store it again.
+- The panel takes 2 to 255 frames and 4 MiB for an animation, with one delay of at most 255 ms for all
+  frames. glint uses the average.
+- The picture is stretched to 320x170. A GIF has only 256 colors per frame, an animated PNG keeps all
+  that the panel can show.
+- A look with a `[[panels]]` entry for this panel takes over again after the writing.
 
 > [!WARNING]
 > The driver was not tested on a card yet, so the panel needs `enabled = true` in the
@@ -59,5 +76,5 @@ second.
 > starts again.
 
 > [!CAUTION]
-> Flash memory wears out with every write. glint has no code to upload pictures to this panel, and
-> does not send the command that saves settings.
+> Flash memory wears out with every write. glint writes a picture only with
+> [`glint store`](#store-a-picture), never because of a look, and does not save settings.

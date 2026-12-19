@@ -30,7 +30,7 @@ pub enum Error {
     NoAccess(PathBuf),
     #[error("no device is called `{0}`. `glint status` lists the names.")]
     NoSuchDevice(String),
-    #[error("only root may do this, because it stops or changes cooling. Use `sudo`.")]
+    #[error("only root may do this, because it changes cooling or wears out memory. Use `sudo`.")]
     NotAllowed,
     /// The daemon refused the request and changed nothing.
     #[error("{0}")]
@@ -163,6 +163,12 @@ impl Client {
         self.command("Reload", Value::Null)
     }
 
+    /// Starts to write a picture into the memory of a panel. See `storing` of the device for the end.
+    pub fn store_picture(&mut self, device: &str, picture: &str) -> Result<()> {
+        let parameters = json!({ "device": device, "picture": picture });
+        self.command("StorePicture", parameters)
+    }
+
     fn command(&mut self, method: &str, parameters: Value) -> Result<()> {
         self.call::<Value>(method, parameters).map(drop)
     }
@@ -289,6 +295,7 @@ mod tests {
             "Release",
             "Resume",
             "Reload",
+            "StorePicture",
             "Watch",
         ];
         let (mut client, calls) = server(order.map(answers).to_vec());
@@ -302,6 +309,7 @@ mod tests {
         client.release().unwrap();
         client.resume().unwrap();
         client.reload().unwrap();
+        client.store_picture("card", "/a.gif").unwrap();
         assert_eq!(client.watch().unwrap().count(), 1);
 
         let calls = calls.join().unwrap();

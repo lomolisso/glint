@@ -1,0 +1,12 @@
+---
+source: crates/glint-cli/tests/cli.rs
+expression: "run(&dir, &args)"
+---
+exit: 0
+--- stdout ---
+Nothing was written.
+--- stderr ---
+This replaces the picture that `card-lcd` has stored, and glint cannot read it back.
+It takes minutes. Do not suspend, restart or switch off the computer or glintd meanwhile.
+The memory of the panel wears out, so do not do this often.
+Write it? [y/N]

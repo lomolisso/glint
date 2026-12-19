@@ -20,6 +20,7 @@ use serde_json::{Value, json};
 use crate::lock;
 use crate::look::User;
 use crate::mailbox::Mode;
+use crate::panels;
 use crate::shared::{Shared, led_count};
 use crate::threads;
 
@@ -214,6 +215,13 @@ struct SetFrame {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StorePicture {
+    device: String,
+    picture: String,
+}
+
+#[derive(Deserialize)]
 struct Description {
     interface: String,
 }
@@ -235,17 +243,24 @@ fn answer(shared: &Shared, peer: Peer, call: Call) -> Result<Value, Failure> {
             set_frame(shared, peer.connection, read(call.parameters)?)?;
             Ok(nothing)
         }
-        // These stop or change cooling, which no theme or script may do.
-        (INTERFACE, "Release" | "Resume" | "Reload") if !peer.owner => Err(Failure {
-            name: format!("{INTERFACE}.NotAllowed"),
-            parameters: nothing,
-        }),
+        // These stop or change cooling, or wear out memory, which no theme or script may do.
+        (INTERFACE, "Release" | "Resume" | "Reload" | "StorePicture") if !peer.owner => {
+            Err(Failure {
+                name: format!("{INTERFACE}.NotAllowed"),
+                parameters: nothing,
+            })
+        }
         (INTERFACE, "Release") => {
             shared.change_mode(Mode::Released).map_err(invalid)?;
             Ok(nothing)
         }
         (INTERFACE, "Resume") => {
             shared.change_mode(Mode::Run).map_err(invalid)?;
+            Ok(nothing)
+        }
+        (INTERFACE, "StorePicture") => {
+            let StorePicture { device, picture } = read(call.parameters)?;
+            panels::store(shared, peer.user, &device, &picture).map_err(invalid)?;
             Ok(nothing)
         }
         (INTERFACE, "Reload") => {

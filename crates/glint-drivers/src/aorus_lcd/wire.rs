@@ -1,15 +1,25 @@
 //! Commands of the panel.
-//! Pure functions, bytes in and out. Commands that save or upload are left out on purpose:
-//! they write the flash memory of the panel.
+//! Pure functions, bytes in and out. The command that saves the settings is left out on purpose,
+//! because they come from glint at every start.
 
-use glint_core::device::PanelStats;
+use std::time::Duration;
+
+use glint_core::device::{PanelStats, Upload};
+
+use super::picture::page_count;
 
 /// Every command has this size.
 pub type Packet = [u8; 256];
 
-/// Layouts the panel draws by itself: three with live values and a clock.
-/// 4 to 6 show uploaded pictures, and 10 takes turns between layouts that may be such pictures.
-pub const BUILT_IN: [u8; 4] = [1, 2, 3, 7];
+/// Three with live values, the stored picture, text and animation, and a clock.
+/// 10 takes turns between layouts, which glint does not support.
+pub const LAYOUTS: [u8; 7] = [1, 2, 3, PICTURE, 5, ANIMATION, 7];
+pub const STORED: [u8; 3] = [PICTURE, 5, ANIMATION];
+pub const PICTURE: u8 = 4;
+pub const ANIMATION: u8 = 6;
+
+/// Second to fifth byte of every command.
+const MARK: [u8; 4] = [0xcb, 0x55, 0xac, 0x38];
 
 /// Restarts the panel into its bootloader, wherever it is in the traffic.
 const BOOTLOADER: [u8; 4] = [0x01, 0x81, 0xfe, 0x7e];
@@ -41,9 +51,9 @@ impl Query {
 
 fn packet(opcode: u8, parameters: &[u8]) -> Packet {
     let mut packet = [0; 256];
-    let head = [opcode, 0xcb, 0x55, 0xac, 0x38];
-    for (to, from) in packet.iter_mut().zip(head.iter().chain(parameters)) {
-        *to = *from;
+    let head = [opcode].into_iter().chain(MARK);
+    for (to, from) in packet.iter_mut().zip(head.chain(parameters.iter().copied())) {
+        *to = from;
     }
     packet
 }
@@ -88,8 +98,55 @@ pub fn stats(stats: &PanelStats) -> Packet {
     )
 }
 
-pub fn enters_bootloader(packet: &Packet) -> bool {
-    packet.windows(4).any(|w| w == BOOTLOADER)
+/// Begins or ends an upload.
+pub fn upload(begin: bool) -> Packet {
+    packet(0xf2, &[if begin { 1 } else { 2 }])
+}
+
+/// Erases the place for the picture, after which the panel waits for the pages.
+pub fn upload_header(upload: &Upload) -> Packet {
+    // The software of the vendor has the same places for the 30 and 40 series. Those of the 50
+    // series are others.
+    let (place, chip): (u32, u8) = match upload.frames {
+        0 => (0x01f2_5800, 1),
+        _ => (0, 2),
+    };
+    let [a, b, c, d] = place.to_be_bytes();
+    let [p, q, r, s] = (page_count(upload) as u32).to_be_bytes();
+    let [frames, frames_low] = upload.frames.to_be_bytes();
+    let delay = if upload.frames == 0 { 0 } else { upload.delay_ms };
+    let (_, unit, _) = erase_unit(upload);
+    packet(
+        0xf1,
+        &[
+            a, b, c, d, chip, p, q, r, s, frames, frames_low, delay, unit,
+        ],
+    )
+}
+
+/// Size and number of the blocks that are erased at once, and the time for each.
+fn erase_unit(upload: &Upload) -> (usize, u8, Duration) {
+    if upload.data.len() < 20_480 {
+        (4 << 10, 1, Duration::from_millis(400))
+    } else {
+        (64 << 10, 2, Duration::from_secs(2))
+    }
+}
+
+/// The panel cannot be asked while it erases.
+pub fn erase_time(upload: &Upload) -> Duration {
+    let (size, _, time) = erase_unit(upload);
+    let blocks = upload.data.len().div_ceil(size);
+    time * blocks as u32 + Duration::from_secs(1)
+}
+
+pub fn holds_bootloader(data: &[u8]) -> bool {
+    data.windows(4).any(|w| w == BOOTLOADER)
+}
+
+/// Whether a page of data looks like a command.
+pub fn is_command(page: &[u8]) -> bool {
+    page.get(1..5) == Some(&MARK)
 }
 
 /// The version in the reply to [`Query::Firmware`]. Zero means there is no working panel.
