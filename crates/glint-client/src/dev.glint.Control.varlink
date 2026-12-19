@@ -1,7 +1,90 @@
-# Controls lights, fans, pumps and screens through the glint daemon.
+# Controls lights and screens, and reports on everything, through the glint daemon.
+# Cooling, and which devices glint may use, are set in /etc/glint/config.toml only.
 interface dev.glint.Control
 
-type Device (name: string, model: string, supported: bool, enabled: bool)
+type Zone (name: string, leds: int)
 
-# Lists devices, unsupported ones included.
-method ListDevices() -> (devices: []Device)
+# `role` is what the limits follow. `asked` means that nobody has said yet what is plugged in, so
+# the channel counts as a pump.
+type Channel (
+  name: string,
+  role: (pump, fan),
+  asked: bool,
+  percent: ?int,
+  rpm: ?int,
+  stalled: bool
+)
+
+type Sensor (name: string, celsius: ?float)
+
+# unsupported: no data file. disabled: the user has not enabled it. running: controlled by glint.
+# released: in its own control. failed: given up, see `error`.
+type State (unsupported, disabled, running, released, failed)
+
+# `release` says how the device returns to its own behavior. With `none` its last lights stay.
+type Device (
+  name: string,
+  model: string,
+  state: State,
+  error: ?string,
+  risk: ?string,
+  verification: ?string,
+  release: ?string,
+  firmware: ?string,
+  zones: []Zone,
+  channels: []Channel,
+  sensors: []Sensor,
+  screen: ?[]int
+)
+
+# A run of LEDs: the first and last one counted from 0, backwards if first > last, or the whole zone.
+type Segment (device: string, zone: string, leds: ?[]int)
+
+type Stop (at: float, color: string)
+
+# One effect over LEDs in the given order, also across devices. Colors are `#rrggbb`.
+# `sensor` drives the effects that follow a temperature.
+type Light (
+  effect: string,
+  colors: []string,
+  stops: []Stop,
+  speed: ?float,
+  brightness: ?int,
+  sensor: ?SensorRef,
+  order: []Segment
+)
+
+type SensorRef (device: string, sensor: string)
+
+# `picture` is the absolute path of a PNG, JPEG or GIF file. Rotation is 0, 90, 180 or 270.
+type Screen (device: string, picture: string, brightness: ?int, rotation: ?int)
+
+# Everything that can be seen. LEDs that no light mentions are off.
+type Look (lights: []Light, screens: []Screen)
+
+# Every device of the computer, unsupported ones included.
+method GetDevices() -> (devices: []Device)
+
+# The same once per second. Call it with `more`.
+method Watch() -> (devices: []Device)
+
+method GetLook() -> (look: Look)
+
+# Replaces the look. It stays after a restart. Nothing changes on an error.
+method SetLook(look: Look) -> ()
+
+# Shows colors right away, for animations from outside. `colors` is `rrggbb` for each LED, all zones
+# in a row. Call it with `oneway`. The look returns when the connection closes or a look is set.
+method SetFrame(device: string, colors: string) -> ()
+
+# Gives control of all devices back to them, for example before the computer sleeps.
+method Release() -> ()
+
+# Takes control again.
+method Resume() -> ()
+
+# Reads the configuration file again. Nothing changes on an error.
+method Reload() -> ()
+
+error NoSuchDevice (device: string)
+error Invalid (message: string)
