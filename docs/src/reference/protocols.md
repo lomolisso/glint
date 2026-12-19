@@ -61,7 +61,7 @@ Reference: OpenRGB, and a log of the vendor software on an RTX 4090 MASTER, atta
   The log starts after that command, so its bytes come from the vendor software itself.
 - While all LEDs have the same color, glint sends one color for the whole card. After the first frame
   with different colors it sends each changed area by itself: the mode for this area, then its colors.
-- The vendor software saves after it sets areas. glint leaves that out.
+- The vendor software saves after it sets areas. glint leaves that out, and the colors show anyway.
 - After a wrong answer or a failed write it stops and does not try again.
 - Read [Known risks](../guide/safety.md#known-risks) before you enable it.
 - Release: `none`.

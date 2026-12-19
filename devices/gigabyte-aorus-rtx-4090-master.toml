@@ -19,9 +19,9 @@ address = 0x71
 
 [protocol-params]
 rings = 3
-# The names follow the drawing in the vendor's program.
+# Seen on a card: front is where the fans are, side is next to the screen, back is opposite the fans.
 areas = [
     { id = 3, name = "Front" },
-    { id = 6, name = "Side" },
-    { id = 5, name = "Back" },
+    { id = 5, name = "Side" },
+    { id = 6, name = "Back" },
 ]

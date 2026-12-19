@@ -230,18 +230,18 @@ fn rings_and_areas_have_their_own_colors() {
             "raw-write 8 bb 01 17 00 f0 18 00 f0",
             "raw-write 8 88 01 05 63 00 03",
             "raw-write 8 bd 00 19 00 f0",
-            "raw-write 8 88 01 05 63 00 06",
-            "raw-write 8 be 00 1a 00 f0",
-            "raw-write 8 88 01 05 63 00 06",
             "raw-write 8 88 01 05 63 00 05",
-            "raw-write 8 bc 00 1b 00 f0",
+            "raw-write 8 bc 00 1a 00 f0",
+            "raw-write 8 88 01 05 63 00 06",
+            "raw-write 8 be 00 1b 00 f0",
+            "raw-write 8 88 01 05 63 00 06",
         ]
     );
 
     assert!(set(&leds).is_empty(), "nothing changed");
-    leds[26] = Rgb::new(9, 9, 9);
-    let back = ["raw-write 8 88 01 05 63 00 05", "raw-write 8 bc 00 09 09 09"];
-    assert_eq!(set(&leds), back);
+    leds[25] = Rgb::new(9, 9, 9);
+    let side = ["raw-write 8 88 01 05 63 00 05", "raw-write 8 bc 00 09 09 09"];
+    assert_eq!(set(&leds), side);
     // The card does not go back to one color for all, so that modes do not alternate.
     assert_eq!(set(&[Rgb::BLACK; LEDS]).len(), 20);
 }
