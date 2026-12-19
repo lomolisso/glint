@@ -31,7 +31,7 @@ not try other adapters or addresses if the device does not answer.
 ## Enabling a device
 
 A matching ID does not prove that writing is safe. So glint does not open a device until you enable
-it by name, if either is true:
+it by name in the [configuration](cooling.md), if either is true:
 
 - Its data file is `unverified`.
 - Its driver names a known risk, even if the device is verified.
@@ -62,5 +62,15 @@ A driver that controls cooling without a `command` release does not compile.
 Two programs that talk to the same device disturb each other. Stop OpenLinkHub, OpenRGB or similar
 tools before you run glint on a device they control.
 
-> [!NOTE]
-> Planned: the daemon refuses to start twice, and refuses a device while another known tool runs.
+The daemon refuses to start twice. It also takes no device while OpenLinkHub, OpenRGB,
+CoolerControl or liquidctl runs. Stop that program, then run `glint reload`.
+
+## When a device disappears
+
+A USB device that is unplugged is looked for every 3 seconds and starts again by itself, at 100
+percent. A graphics card light that failed once is left alone until the daemon starts again.
+
+## Sleep
+
+`glint-sleep.service` gives all devices back before the computer sleeps and takes them again when it
+wakes up. `glint suspend` and `glint resume` do the same by hand.

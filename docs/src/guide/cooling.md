@@ -3,9 +3,32 @@
 glint reads temperatures, turns them into speeds with curves, and writes the speeds to your fans and
 pumps.
 
-> [!NOTE]
-> In progress. The rules on this page are decided. The configuration file that uses them is planned,
-> so this page does not show its format.
+Cooling is set in `/etc/glint/config.toml`, which belongs to root. Programs that use the API can read
+speeds and temperatures, but change neither.
+
+```toml
+[devices.corsair-commander-core]
+enabled = true
+
+[devices.corsair-commander-core.roles]
+"fan 1" = "fan"
+
+[devices.corsair-commander-core.cooling."pump"]
+fixed = 80
+
+[devices.corsair-commander-core.cooling."fan 1"]
+curve = { curve = [[25, 30], [35, 60], [40, 100]], sources = [{ device = { device = "corsair-commander-core", sensor = 0 } }] }
+```
+
+| Key | Meaning |
+|---|---|
+| `enabled` | `true` is needed for unverified and risky devices. `false` keeps glint away from any device |
+| `roles` | What is plugged in, `"fan"` or `"pump"`, by the channel names of the data file |
+| `cooling` | `fixed` in percent, or a `curve` with its `sources` |
+
+`glint reload` reads the file again. If it has a mistake, nothing changes and you see the reason. At
+the start of the daemon, a mistake means that it does not start, so devices stay in their own control.
+A device that is not plugged in is only a warning. The file must be writable by root only.
 
 ## From temperature to speed
 
@@ -37,11 +60,14 @@ A pump with the same curve runs at 50 percent at 25 C, because of its limit.
 
 ## Temperature sources
 
-| Source | Identified by |
+| Source | Written as |
 |---|---|
-| A sensor of a glint device, such as the coolant | Device and sensor number |
-| A sensor of the kernel (hwmon) | Driver name and label, never by number, since numbers change |
-| An NVIDIA graphics card | Index |
+| A sensor of a glint device, such as the coolant | `{ device = { device = "corsair-commander-core", sensor = 0 } }` |
+| A sensor of the kernel (hwmon) | `{ hwmon = { driver = "coretemp", label = "Package id 0", kind = "cpu" } }` |
+| An NVIDIA graphics card | `{ nvidia = { index = 0 } }` |
+
+Kernel sensors go by driver name and label, never by number, since numbers change. `kind` is
+`coolant`, `probe`, `cpu`, `gpu` or `memory`, and decides which readings are plausible.
 
 A reading outside its range is an error, not a temperature:
 

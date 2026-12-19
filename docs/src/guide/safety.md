@@ -18,10 +18,6 @@ cannot.
 The limits sit in the shared core, above drivers, data files and configuration. The
 [architecture](../architecture.md#safety-rules) names the code behind each rule.
 
-> [!NOTE]
-> These rules are fixed. The parts that carry them out in a running system, such as the cooling loop
-> and the daemon, are still [in progress](../index.md#project-status).
-
 ## When something fails
 
 | Event | Reaction |
@@ -31,15 +27,18 @@ The limits sit in the shared core, above drivers, data files and configuration. 
 | A pump reads 0 RPM 5 times in a row | It is held at 100 percent and you are told |
 | A speed write fails | Repeat. After 3 failures start the device again, after 6 give it back |
 | The pump is missing at the start | The session ends and the device cools by itself |
+| Lights of a hub cannot be written | The lights stay off, the pump and fans go on |
+| A part of the daemon fails | All devices are given back, then the daemon starts again |
+| A device hangs at the end | The others are given back without waiting for it |
 
 ## After a crash
 
 A program that is killed cannot clean up, so the way back is stored in a file before a device is
-touched. `glint release` will use it on a new connection.
+touched. `glint release` uses it on a new connection.
 
-> [!NOTE]
-> Planned: the systemd unit runs `glint release` after every kind of exit, and restarts a daemon that
-> hangs. Without systemd, a killed or hanging daemon is not covered by this.
+The systemd unit runs `glint release` after every kind of exit, and ends a daemon whose cooling loop
+or device threads hang for 15 seconds. After five failures in five minutes it is not started again, so
+devices stay in their own control. Without systemd, a killed or hanging daemon is not covered by this.
 
 The two Corsair hubs also leave software mode by themselves when they hear nothing. On the recorded
 firmware this took about 30 seconds on the Commander Core XT, and less than 60 on the Commander Core.

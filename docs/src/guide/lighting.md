@@ -3,9 +3,20 @@
 glint computes every frame on the computer and sends plain colors. It never uses the effects stored
 in a device, and never saves colors to it.
 
-> [!NOTE]
-> In progress. Effects and LED order are being ported. Setting them from the configuration or the
-> command line is planned.
+Lights and screens together are a **look**. It is a TOML file that you keep where you like:
+
+```toml
+[[lights]]
+effect = "rainbow"
+speed = 4
+order = [
+    { device = "corsair-commander-core", zone = "pump" },
+    { device = "corsair-dominator-platinum-ddr5-slot0", zone = "module", leds = [11, 0] },
+]
+```
+
+`glint look apply file.toml` shows it. The daemon stores the last look, so it returns after a restart.
+LEDs that no light mentions are off. Until you set a first look, glint sends no colors at all.
 
 ## Zones
 
@@ -24,11 +35,12 @@ order. The line is a list of segments:
 
 | Field | Meaning |
 |---|---|
-| `device` | Name of the device, as the scan will report it |
+| `device` | Name of the device, as the scan reports it |
 | `zone` | Name of the zone |
 | `leds` | First and last LED, counted from 0. The whole zone if left out, backwards if the first is larger |
 
-An unplugged device is skipped and the others go on. An unknown zone or LED is an error.
+An unplugged device is skipped and the others go on. An unknown zone or LED is an error, and the old
+look stays.
 
 ## Effects
 
@@ -38,9 +50,13 @@ An unplugged device is skipped and the others go on. An unknown zone or LED is a
 | `colors` | Colors, written as `"#8c1625"` |
 | `speed` | Seconds per cycle in most effects, so larger is slower |
 | `brightness` | 0 to 100 |
+| `stops` | Colors at places from 0 to 1 for `gradient`, at temperatures for the temperature effects |
+| `sensor` | Device and sensor name for a temperature effect, such as `{ device = "corsair-commander-core", sensor = "coolant" }` |
 
-The formulas come from OpenLinkHub, so an effect should look the same in both programs. These are
-being ported:
+Without `sensor`, a temperature effect follows the processor, the first NVIDIA card, the hottest
+coolant or the hottest probe, as its name says. If the sensor fails, it shows its hottest color.
+
+The formulas come from OpenLinkHub, so an effect should look the same in both programs:
 
 | Group | Effects |
 |---|---|
@@ -49,6 +65,18 @@ being ported:
 | Moving | `circle`, `circleshift`, `spinner`, `wave`, `marquee`, `rotator`, `sequential`, `rotarystack`, `visor` |
 | Random and layered | `storm`, `flickering`, `nebula`, `arc`, `rain` |
 | Temperature | `cpu-temperature`, `gpu-temperature`, `liquid-temperature`, `probe-temperature` |
+
+## Frames from other programs
+
+A program can draw by itself with `SetFrame` of the [API](../reference/api.md). Its colors replace the
+look on that device until it disconnects or a look is set. Frames that come too fast are skipped:
+
+| Device | Frames per second, at most |
+|---|---|
+| Corsair hubs | 30 |
+| Gigabyte graphics card | 20, only when the color changes |
+| MSI motherboard | 18 |
+| Corsair memory | 15 |
 
 ## When glint stops
 

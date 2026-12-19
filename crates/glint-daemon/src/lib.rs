@@ -1,11 +1,92 @@
 //! The daemon: one thread per device or bus, one for cooling, one for effects and one per client.
+//!
+//! - [`device`] owns the devices. Everything that is sent to them passes through it.
+//! - [`cooling`] and [`lights`] compute what to send and post it to a [`mailbox`].
+//! - [`board`] holds what is known about the devices, [`look`] what should be seen.
+//! - [`server`] answers clients, [`daemon`] starts, watches and stops the rest.
+//! - [`release`](mod@release) cleans up after a crash.
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::indexing_slicing
+    )
+)]
+
+pub mod board;
+pub mod config;
+pub mod cooling;
+pub mod daemon;
+pub mod device;
+pub mod lights;
+pub mod look;
+pub mod mailbox;
+pub mod owner;
+pub mod release;
+pub mod server;
+pub mod shared;
+mod threads;
+
+#[cfg(test)]
+mod tests;
+
+use std::io::IsTerminal;
+use std::sync::{Mutex, MutexGuard};
+
+use anyhow::{Context, Result};
+use sd_notify::NotifyState;
+use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
+use signal_hook::iterator::Signals;
+use tracing_subscriber::EnvFilter;
+
+use daemon::Daemon;
+use shared::{Event, System};
+
+/// Locks even after a panic in another thread. No value here is left half changed.
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Logs to stderr, filtered by `GLINT_LOG`.
+fn start_log() {
+    let filter = EnvFilter::try_from_env("GLINT_LOG").unwrap_or_else(|_| EnvFilter::new("info"));
+    let log = tracing_subscriber::fmt()
+        .with_env_filter(filter)
+        .with_writer(std::io::stderr)
+        .with_ansi(std::io::stderr().is_terminal())
+        .with_target(false)
+        .without_time();
+    // Fails only if a log exists already.
+    let _ = log.try_init();
+}
+
+fn notify(state: NotifyState<'_>) {
+    if let Err(error) = sd_notify::notify(&[state]) {
+        tracing::warn!("service manager: {error}");
+    }
+}
 
 /// Runs until a signal arrives, then releases every device.
-pub fn run() -> anyhow::Result<()> {
-    anyhow::bail!("the daemon is not implemented yet")
+pub fn run() -> Result<()> {
+    start_log();
+    // Before any device is touched, so that no signal ends the process without a release.
+    let mut signals = Signals::new([SIGTERM, SIGINT, SIGHUP]).context("signals")?;
+    let daemon = Daemon::start(System::real()?)?;
+    let events = daemon.events();
+    threads::spawn("signals", daemon.events(), move || {
+        for _ in signals.forever() {
+            notify(NotifyState::Stopping);
+            let _ = events.send(Event::Stop);
+        }
+    })?;
+    notify(NotifyState::Ready);
+    daemon.supervise(|| notify(NotifyState::Watchdog))
 }
 
 /// Releases devices that a crashed daemon left behind, from their markers.
-pub fn release() -> anyhow::Result<()> {
-    anyhow::bail!("release is not implemented yet")
+pub fn release() -> Result<()> {
+    start_log();
+    release::release(&System::real()?)
 }

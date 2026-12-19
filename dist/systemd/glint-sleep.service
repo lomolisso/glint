@@ -1,0 +1,17 @@
+[Unit]
+Description=Release glint devices while the computer sleeps
+Before=sleep.target
+# Ends after the sleep, which runs ExecStop.
+StopWhenUnneeded=yes
+ConditionPathExists=/run/glint/glint.sock
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# A failure must not keep the computer awake.
+ExecStart=-/usr/bin/glint suspend
+ExecStop=-/usr/bin/glint resume
+TimeoutSec=15
+
+[Install]
+WantedBy=sleep.target

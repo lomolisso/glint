@@ -2,8 +2,18 @@
 
 Two kinds of screen need to be told apart, because one of them stores every picture permanently.
 
+What the LCD cap shows is part of the [look](lighting.md):
+
+```toml
+[[screens]]
+device = "corsair-elite-lcd-cap"
+picture = "/home/me/pictures/wave.gif"
+brightness = 80
+rotation = 90
+```
+
 > [!NOTE]
-> In progress. Choosing what a screen shows is planned.
+> The AORUS panel is planned.
 
 | Screen | Pictures | What glint shows |
 |---|---|---|
@@ -12,10 +22,13 @@ Two kinds of screen need to be told apart, because one of them stores every pict
 
 ## Corsair LCD cap
 
-glint will read PNG, JPEG and GIF files, scale them to the screen and send them as JPEG. An
+glint reads PNG, JPEG and GIF files, scales them to the screen and sends them as JPEG. An
 animation keeps the delays of its file and repeats.
 
-Brightness and rotation in quarter turns are set when glint takes control. On exit the screen returns
+A picture may have up to 64 MiB, 4096 pixels per side and 300 frames. The daemon keeps its own copy, so
+the file can be moved or deleted afterwards.
+
+Brightness is 0 to 100, rotation 0, 90, 180 or 270 degrees. On exit the screen returns
 to its own picture.
 
 The screen is a USB device of its own. A problem with it cannot delay the pump.

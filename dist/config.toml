@@ -1,0 +1,27 @@
+# Configuration of the glint daemon. Copy it to /etc/glint/config.toml.
+# `glint reload` reads it again. A mistake changes nothing and is reported.
+# Remove the # in front of a setting to use it.
+
+# `glint scan` lists the names of your devices. Unverified and risky devices are only used if they
+# are enabled here. `enabled = false` keeps glint away from any device.
+#[devices.corsair-commander-core]
+#enabled = true
+
+# What is plugged into each port of a hub: "fan" or "pump". A port without an answer counts as a
+# pump and never runs below 50 percent.
+#[devices.corsair-commander-core.roles]
+#"fan 1" = "fan"
+#"fan 2" = "fan"
+
+# How fast each channel runs, in percent. A channel without an entry runs at 100.
+#[devices.corsair-commander-core.cooling."pump"]
+#fixed = 80
+
+# A curve has points of temperature and percent. The hottest source counts. If one fails, the
+# channel runs at 100. Sensor 0 of a Commander Core is the coolant.
+#[devices.corsair-commander-core.cooling."fan 1"]
+#curve = { curve = [[25, 30], [35, 60], [40, 100]], sources = [{ device = { device = "corsair-commander-core", sensor = 0 } }] }
+
+# Other sources: a sensor of the kernel, and an NVIDIA card.
+#[devices.corsair-commander-core.cooling."fan 2"]
+#curve = { curve = [[40, 30], [80, 100]], sources = [{ hwmon = { driver = "coretemp", label = "Package id 0", kind = "cpu" } }, { nvidia = { index = 0 } }] }
