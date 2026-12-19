@@ -1,8 +1,10 @@
 //! Lighting effects, the LED order across devices, and pictures for screens.
 //! No I/O and no clock: time is passed in.
 
+mod color;
 pub mod effect;
 pub mod layout;
+mod random;
 pub mod screen;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
