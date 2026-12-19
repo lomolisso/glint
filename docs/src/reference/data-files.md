@@ -116,7 +116,7 @@ No parameters.
 ## Local files
 
 > [!NOTE]
-> The rules below are built into the core. The daemon that applies them is planned.
+> The rules below are built into the core. The daemon applies them.
 
 Files in `/etc/glint/devices` add devices or replace shipped ones with the same `id`. No rebuild is
 needed.

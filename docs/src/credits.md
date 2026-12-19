@@ -42,7 +42,7 @@ If one of them does what you need, use it. glint supports few devices.
 | Unchanged speeds | Sent when a temperature or step changes | Sent again every 5 seconds | A lost write repairs itself |
 | Lowest pump speed | Core XT allows 20 percent | 50 percent on every hub | The hub cannot tell a pump from a fan |
 | Exit | Does not read the reply | Reply checked | A lost command would leave the hub in software mode |
-| Crash | Nothing is sent | `glint release` gives the device back (planned) | The device should not stay at its last speed |
+| Crash | Nothing is sent | `glint release` gives the device back | The device should not stay at its last speed |
 | Last packet of a picture | No final flag if the size is a multiple of 1016 | Always flagged | The screen needs the flag to show the picture, as OpenLinkHub's own code notes |
 | LED order of DDR5 | First LED first | Reversed, as in OpenRGB | The two disagree. Not yet checked on hardware |
 

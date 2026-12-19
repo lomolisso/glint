@@ -4,8 +4,8 @@ glint controls the lights, fans, pumps and screens in a PC from Linux, without v
 daemon owns the devices, and a command line, themes and scripts talk to it.
 
 > [!IMPORTANT]
-> glint is in early development and cannot control a device yet. These pages mark everything that is
-> not finished as **planned**. See [Project status](#project-status).
+> glint is in early development. The parts below exist and are tested with simulated devices, but no
+> glint driver has run on real hardware yet. See [Project status](#project-status).
 
 <div class="cards">
 <a href="start/installation.html"><strong>Installation</strong>Build glint from source.</a>
@@ -31,8 +31,9 @@ daemon owns the devices, and a command line, themes and scripts talk to it.
 |---|---|
 | Data files, their checks and `glint check` | Works |
 | Shared core: limits, sessions, recordings, test suite | Works, tested without hardware |
-| Drivers, effects, curves, device discovery | In progress |
-| Daemon, API, `glint scan`, `glint release` | Planned |
+| Drivers, effects, curves, device discovery | Work, tested without hardware |
+| Daemon, API, command line | Work, tested without hardware |
+| Values on the AORUS panel | Planned, the driver exists |
 | REST API, interactive editor, terminal preview | Planned, after the first release |
 
 All shipped data files are `unverified`: nobody has run a glint driver on the hardware yet.

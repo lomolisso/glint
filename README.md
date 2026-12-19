@@ -9,13 +9,15 @@ glint aims to be one small, safe tool for every brand:
 - Images and animations on cooler and GPU screens.
 - A hardware scan, a CLI, and a system-level API for themes and scripts.
 
-**Status: early development.** The shared parts exist, the drivers do not. glint cannot control
-anything yet. The [architecture](docs/src/architecture.md) explains how it fits together.
+**Status: early development.** The daemon, the command line and six drivers exist and are tested
+with simulated devices. None has run on real hardware yet. The
+[documentation](docs/src/index.md) starts with how to build it, and the
+[architecture](docs/src/architecture.md) explains how it fits together.
 
 ## Adding your hardware
 
 A device that speaks a protocol glint already knows needs only a data file. A new protocol
-needs one driver. Contributor docs and a device template will arrive with the first release.
+needs one driver. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Safety
 

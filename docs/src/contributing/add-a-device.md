@@ -61,9 +61,11 @@ device.
 
 ## 5. Try it on your hardware
 
-> [!NOTE]
-> Planned. It needs the daemon and a finished driver. Until then, an `unverified` file is a welcome
-> contribution.
+Put the file in `/etc/glint/devices`, enable the device in `/etc/glint/config.toml` and start the
+daemon. See [first steps](../start/first-steps.md). Stay at the computer, watch speeds and
+temperatures with `glint status --watch`, and stop the daemon if anything looks wrong.
+
+An `unverified` file is a welcome contribution too.
 
 Once it works for you, raise `verification`:
 
