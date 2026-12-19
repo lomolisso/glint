@@ -57,6 +57,8 @@ pub struct Hardware {
     pub celsius: u8,
     pub settings: Vec<u8>,
     pub pictures: Vec<u8>,
+    /// How often the screen went back to its own picture.
+    pub hidden: u32,
     pub panel: Vec<u8>,
     /// Temperatures on the panel.
     pub stats: Vec<u8>,
@@ -92,6 +94,7 @@ impl Hardware {
             8 => self.panel = data.to_vec(),
             9 => self.stats.push(data[0]),
             10 => self.stored.push(data[0]),
+            11 => self.hidden += 1,
             _ => panic!("unknown command {command}"),
         }
         Some(reply)
@@ -227,6 +230,10 @@ impl Screen for Toy {
             return Err(DeviceError::Invalid("too large as JPEG".into()));
         }
         self.request(&[7, frame.rgb[0]]).map(drop)
+    }
+
+    fn hide(&mut self) -> Result<()> {
+        self.request(&[11]).map(drop)
     }
 }
 

@@ -98,13 +98,8 @@ impl Device for Lcd {
         })
     }
 
-    /// Sends every report even if one fails, and returns the first error.
     fn release(&mut self, _: Option<&[u8]>) -> Result<(), DeviceError> {
-        let mut result = Ok(());
-        for report in &wire::RELEASE {
-            result = result.and(self.io.set_feature(report));
-        }
-        Ok(result?)
+        self.hide()
     }
 
     fn screen(&mut self) -> Option<&mut dyn Screen> {
@@ -140,5 +135,14 @@ impl Screen for Lcd {
         let jpeg = wire::jpeg(&frame.rgb, self.size)
             .map_err(|e| DeviceError::Invalid(format!("JPEG: {e}")))?;
         self.send_jpeg(&jpeg)
+    }
+
+    /// Sends every report even if one fails, and returns the first error.
+    fn hide(&mut self) -> Result<(), DeviceError> {
+        let mut result = Ok(());
+        for report in &wire::RELEASE {
+            result = result.and(self.io.set_feature(report));
+        }
+        Ok(result?)
     }
 }

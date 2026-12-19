@@ -29,8 +29,8 @@ animation keeps the delays of its file and repeats.
 A picture may have up to 64 MiB, 4096 pixels per side and 300 frames. The daemon keeps its own copy, so
 the file can be moved or deleted afterwards.
 
-Brightness is 0 to 100, rotation 0, 90, 180 or 270 degrees. On exit the screen returns
-to its own picture.
+Brightness is 0 to 100, rotation 0, 90, 180 or 270 degrees. On exit, and with a look
+that does not mention it, the screen returns to its own picture.
 
 ### Gauges
 

@@ -42,7 +42,8 @@ pub struct Duties {
 #[derive(Debug, Default)]
 pub struct Mail {
     pub duties: BTreeMap<String, Duties>,
-    pub pictures: BTreeMap<String, Picture>,
+    /// `None` gives the screen back to its own picture.
+    pub pictures: BTreeMap<String, Option<Picture>>,
     pub frames: BTreeMap<String, Vec<Rgb>>,
     pub stats: BTreeMap<String, Stats>,
     pub uploads: BTreeMap<String, Upload>,
@@ -88,7 +89,7 @@ impl Mailbox {
         });
     }
 
-    pub fn post_picture(&self, device: &str, picture: Picture) {
+    pub fn post_picture(&self, device: &str, picture: Option<Picture>) {
         self.change(|state| {
             state.mail.pictures.insert(device.into(), picture);
         });

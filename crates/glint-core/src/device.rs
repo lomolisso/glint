@@ -184,6 +184,8 @@ pub trait Screen {
     fn configure(&mut self, settings: ScreenSettings) -> Result<()>;
     /// The frame must have the size in [`Info::screen`].
     fn show(&mut self, frame: &Frame) -> Result<()>;
+    /// Back to what the screen shows by itself. [`Screen::configure`] comes before the next picture.
+    fn hide(&mut self) -> Result<()>;
 }
 
 /// Values for a panel that draws its own layout.

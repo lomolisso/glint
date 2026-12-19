@@ -142,6 +142,15 @@ impl Lights {
                 })
             })
             .collect();
+        // A screen that is no longer in the look would keep its last picture.
+        for old in self.projectors.iter().map(|p| &p.projection.device) {
+            let status = self.devices.get(old);
+            if let Some(mailbox) = status.and_then(|s| s.mailbox.as_ref())
+                && !projections.iter().any(|p| p.device == *old)
+            {
+                mailbox.post_picture(old, None);
+            }
+        }
         let projector = |projection| Projector {
             projection,
             layer: None,
@@ -300,7 +309,7 @@ impl Projector {
                 self.layer.as_ref()?.1.over(picture)
             };
             let settings = *settings;
-            mailbox.post_picture(device, Picture { settings, frame });
+            mailbox.post_picture(device, Some(Picture { settings, frame }));
             self.next = now + left;
         }
         Some(self.next)

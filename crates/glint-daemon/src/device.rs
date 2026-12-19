@@ -221,7 +221,8 @@ struct Unit {
     frame_at: Instant,
     frame_gap: Duration,
     light_failures: u32,
-    picture: Option<Picture>,
+    /// The inner `None` gives the screen back to its own picture.
+    picture: Option<Option<Picture>>,
     settings: Option<ScreenSettings>,
     stats: Option<Stats>,
     panel: Option<PanelSettings>,
@@ -722,15 +723,21 @@ impl Unit {
         let result = match session.screen() {
             Ok(None) => return false,
             Err(error) => Err(error),
-            Ok(Some(screen)) if self.settings != Some(picture.settings) => {
-                let result = screen.configure(picture.settings);
-                if result.is_ok() {
-                    self.settings = Some(picture.settings);
-                    self.picture = Some(picture);
+            Ok(Some(screen)) => match picture {
+                None => {
+                    self.settings = None;
+                    screen.hide()
                 }
-                result
-            }
-            Ok(Some(screen)) => screen.show(&picture.frame),
+                Some(picture) if self.settings != Some(picture.settings) => {
+                    let result = screen.configure(picture.settings);
+                    if result.is_ok() {
+                        self.settings = Some(picture.settings);
+                        self.picture = Some(Some(picture));
+                    }
+                    result
+                }
+                Some(picture) => screen.show(&picture.frame),
+            },
         };
         match result {
             // The picture is at fault, not the device.

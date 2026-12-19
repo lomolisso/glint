@@ -179,6 +179,38 @@ fn pictures_are_copied_and_shown() {
     assert_eq!(copies(), 0);
 }
 
+#[test]
+fn a_screen_that_leaves_the_look_shows_its_own_picture() {
+    let rig = Rig::new(&["toy-hub", "toy-screen"]);
+    let (mut bench, mut lights_loop) = started(&rig);
+    let shared = bench.shared.clone();
+    let mut brighter = gauges(vec![gauge("cpu-load")]);
+    brighter.screens[0].brightness = Some(90);
+    for look in [gauges(vec![gauge("cpu-load")]), brighter] {
+        shared.scene.set(look, &shared.board).unwrap();
+        paint(&mut bench, &mut lights_loop);
+    }
+    assert_eq!(rig.hardware("toy-screen").hidden, 0);
+    assert_eq!(rig.hardware("toy-screen").settings, [90, 1]);
+
+    let plain = lights(light("static", &["#010203"], &[("toy-hub", "ring")]));
+    shared.scene.set(plain, &shared.board).unwrap();
+    for _ in 0..30 {
+        paint(&mut bench, &mut lights_loop);
+    }
+    assert_eq!(rig.hardware("toy-screen").hidden, 1);
+    let shown = rig.hardware("toy-screen").pictures.len();
+    assert_eq!(shown, 2, "nothing after it");
+
+    // The way back also resets brightness and rotation, so both are sent again.
+    rig.hardware("toy-screen").settings.clear();
+    let again = gauges(vec![gauge("cpu-load")]);
+    shared.scene.set(again, &shared.board).unwrap();
+    paint(&mut bench, &mut lights_loop);
+    assert_eq!(rig.hardware("toy-screen").settings, [40, 1]);
+    assert_eq!(rig.hardware("toy-screen").pictures.len(), 3);
+}
+
 fn gauges(gauges: Vec<Gauge>) -> Look {
     let mut look = picture("");
     look.screens[0].picture = None;

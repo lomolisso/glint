@@ -329,7 +329,7 @@ fn a_bad_picture_is_not_the_fault_of_the_screen() {
         let frame = Frame::solid(4, 4, Rgb::new(red, 0, 0));
         bench
             .mailbox
-            .post_picture("toy-screen", Picture { settings, frame });
+            .post_picture("toy-screen", Some(Picture { settings, frame }));
         bench.pass(SECOND);
     };
     for _ in 0..8 {

@@ -102,13 +102,13 @@ fn a_stuck_device_delays_no_other_and_stops_the_watchdog() {
         .unwrap()
         .post_picture(
             "toy-screen",
-            crate::mailbox::Picture {
+            Some(crate::mailbox::Picture {
                 settings: glint_core::device::ScreenSettings {
                     brightness: 1,
                     rotation: 0,
                 },
                 frame: glint_core::Frame::solid(4, 4, Rgb::BLACK),
-            },
+            }),
         );
     let (sender, alive) = mpsc::channel();
     let events = daemon.events();

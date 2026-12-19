@@ -120,6 +120,7 @@ fn exercise(session: &mut Session, info: &Info) -> Result<Speeds, DeviceError> {
             rotation: 0,
         })?;
         screen.show(&Frame::solid(width, height, Rgb::BLACK))?;
+        screen.hide()?;
     }
     if let Some(panel) = session.panel()? {
         panel.configure(&PanelSettings {
