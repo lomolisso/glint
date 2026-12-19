@@ -1,13 +1,17 @@
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
 use glint_core::bus::Match;
 use glint_core::device::{PanelSettings, PanelStats};
 use glint_core::recording::{Kind, Transfer, unhex};
 use glint_core::testing::Fake;
 use glint_core::testing::suite::{Fixture, Mark};
+use glint_core::transport::I2cIo;
 use glint_core::{Device, DeviceError, TransportError};
 use proptest::prelude::*;
 
 use super::wire::{self, Packet, Query};
-use super::open;
+use super::{RESYNC, open};
 
 const FILE: &str = include_str!("../../../../devices/gigabyte-aorus-rtx-4090-master-lcd.toml");
 
@@ -97,6 +101,16 @@ fn device(fake: &Fake) -> Box<dyn Device> {
     open(Box::new(fake.clone()), FILE).unwrap()
 }
 
+/// Calls of a successful `init`: two queries and their answers.
+const INIT: usize = 4;
+
+fn started(fake: &Fake) -> Box<dyn Device> {
+    let mut device = device(fake);
+    device.init().unwrap();
+    assert_eq!(fake.calls(), INIT);
+    device
+}
+
 fn configure(device: &mut dyn Device, settings: PanelSettings) -> Result<(), DeviceError> {
     device.panel().unwrap().configure(&settings)
 }
@@ -153,10 +167,10 @@ fn a_session_sends_only_the_expected_commands() {
     assert!(device.screen().is_none());
     assert_eq!(
         opcodes(&fake),
-        [0xd6, 0xd7, 0xe5, 0xe1, 0xe7, 0xde, 0xdf, 0xe3]
+        [0xd6, 0xd7, 0xe5, 0xe1, 0xe7, 0xde, 0xdf, 0xe7, 0xe3]
     );
     device.release(None).unwrap();
-    assert_eq!(fake.log().len(), 12, "8 writes, 4 replies, no release");
+    assert_eq!(fake.log().len(), 13, "9 writes, 4 replies, no release");
 }
 
 #[test]
@@ -194,9 +208,9 @@ fn init_refuses_a_panel_in_an_upload() {
 fn only_built_in_layouts_are_accepted() {
     for layout in 0..=u8::MAX {
         let fake = panel(FIRMWARE, IDLE);
-        let result = configure(device(&fake).as_mut(), PanelSettings { layout, ..SETTINGS });
+        let result = configure(started(&fake).as_mut(), PanelSettings { layout, ..SETTINGS });
         assert_eq!(result.is_ok(), [1, 2, 3, 7].contains(&layout), "{layout}");
-        assert_eq!(fake.calls() == 0, result.is_err(), "{layout}");
+        assert_eq!(fake.calls() == INIT, result.is_err(), "{layout}");
     }
 }
 
@@ -207,14 +221,14 @@ fn an_interval_of_zero_is_refused() {
         interval: 0,
         ..SETTINGS
     };
-    assert!(configure(device(&fake).as_mut(), settings).is_err());
-    assert_eq!(fake.calls(), 0);
+    assert!(configure(started(&fake).as_mut(), settings).is_err());
+    assert_eq!(fake.calls(), INIT);
 }
 
 #[test]
 fn settings_are_read_back() {
     let fake = panel(FIRMWARE, IDLE);
-    let mut device = device(&fake);
+    let mut device = started(&fake);
     for on in [true, false] {
         configure(device.as_mut(), PanelSettings { on, ..SETTINGS }).unwrap();
         let reads: Vec<[u8; 4]> = fake
@@ -243,7 +257,7 @@ fn recorded_replies_are_understood() {
 #[test]
 fn values_that_restart_the_panel_are_not_sent() {
     let fake = panel(FIRMWARE, IDLE);
-    let mut device = device(&fake);
+    let mut device = started(&fake);
     for stats in [
         PanelStats {
             temperature: 0x01,
@@ -266,14 +280,21 @@ fn values_that_restart_the_panel_are_not_sent() {
     ] {
         assert!(show(device.as_mut(), stats).is_err(), "{stats:?}");
     }
-    assert_eq!(fake.calls(), 0);
+    assert_eq!(fake.calls(), INIT);
 }
 
 #[test]
-fn a_bus_error_is_reported() {
-    let fake = panel(FIRMWARE, IDLE).fail_at(0);
-    let result = show(device(&fake).as_mut(), STATS);
+fn after_a_bus_error_nothing_is_sent_until_a_new_start() {
+    let fake = panel(FIRMWARE, IDLE).fail_at(INIT);
+    let mut device = started(&fake);
+    let result = show(device.as_mut(), STATS);
     assert_eq!(result, Err(TransportError::Timeout.into()));
+    assert!(show(device.as_mut(), STATS).is_err());
+    assert!(configure(device.as_mut(), SETTINGS).is_err());
+    assert_eq!(fake.calls(), INIT + 1);
+    device.init().unwrap();
+    show(device.as_mut(), STATS).unwrap();
+    assert_eq!(fake.pauses(), [RESYNC; 2]);
 }
 
 #[test]
@@ -326,12 +347,108 @@ proptest! {
             fps: words[3],
             watts: words[4],
         };
-        let sent = show(device(&fake).as_mut(), stats).is_ok();
-        let log = fake.log();
+        let sent = show(started(&fake).as_mut(), stats).is_ok();
+        let log = fake.log().split_off(INIT);
         prop_assert_eq!(log.len(), usize::from(sent));
         for transfer in log {
             prop_assert_eq!(mark(&transfer), Some(Mark::Lighting));
             prop_assert!(!transfer.data.windows(4).any(|w| w == [0x01, 0x81, 0xfe, 0x7e]));
+        }
+    }
+}
+
+/// Collects bytes to packets of 256 across writes, as the firmware does.
+#[derive(Default)]
+struct Assembler {
+    buffer: Vec<u8>,
+    commands: Vec<u8>,
+    reply: [u8; 4],
+    /// The write that breaks off, and after how many bytes.
+    breaks: Option<(usize, usize)>,
+    writes: usize,
+    /// Whether an incomplete packet is dropped after a pause. Not known for every card.
+    watchdog: bool,
+}
+
+#[derive(Clone)]
+struct Wire(Arc<Mutex<Assembler>>);
+
+impl I2cIo for Wire {
+    fn read_byte(&mut self, _: u8) -> Result<u8, TransportError> {
+        unreachable!()
+    }
+    fn write_byte(&mut self, _: u8, _: u8) -> Result<(), TransportError> {
+        unreachable!()
+    }
+    fn write_block(&mut self, _: u8, _: &[u8]) -> Result<(), TransportError> {
+        unreachable!()
+    }
+    fn write(&mut self, data: &[u8]) -> Result<(), TransportError> {
+        let mut panel = self.0.lock().unwrap();
+        let broken = panel.breaks.filter(|(n, _)| *n == panel.writes);
+        panel.writes += 1;
+        let arrived = broken.map_or(data.len(), |(_, bytes)| bytes);
+        panel.buffer.extend(&data[..arrived]);
+        if panel.buffer.len() >= 256 {
+            let packet: Vec<u8> = panel.buffer.drain(..256).collect();
+            panel.commands.push(packet[0]);
+            panel.reply = match packet[0] {
+                0xd6 => FIRMWARE,
+                0xd7 => IDLE,
+                other => [other, 0, 0, 0],
+            };
+        }
+        broken.map_or(Ok(()), |_| Err(TransportError::Timeout))
+    }
+    fn read(&mut self, buf: &mut [u8]) -> Result<(), TransportError> {
+        buf.copy_from_slice(&self.0.lock().unwrap().reply);
+        Ok(())
+    }
+    fn pause(&mut self, time: Duration) {
+        let mut panel = self.0.lock().unwrap();
+        if panel.watchdog && time >= Duration::from_secs(1) {
+            panel.buffer.clear();
+        }
+    }
+}
+
+/// A caller that ignores errors and keeps going must not get values read as commands.
+#[test]
+fn a_broken_write_never_turns_values_into_commands() {
+    // Every value holds the number of a command that saves or erases.
+    let stats = PanelStats {
+        temperature: 0xaa,
+        core_mhz: 0xf1f1,
+        core_load: 0xf2,
+        fan_rpm: 0xaaaa,
+        memory_mhz: 0xf1aa,
+        memory_load: 0xaa,
+        fps: 0xf2f1,
+        watts: 0xaaf2,
+    };
+    for watchdog in [true, false] {
+        for write in 0..8 {
+            for bytes in 0..=256 {
+                let panel = Wire(Arc::new(Mutex::new(Assembler {
+                    breaks: Some((write, bytes)),
+                    watchdog,
+                    ..Assembler::default()
+                })));
+                let mut device = open(Box::new(panel.clone()), FILE).unwrap();
+                for _ in 0..4 {
+                    if device.init().is_ok() {
+                        let _ = configure(device.as_mut(), SETTINGS);
+                    }
+                    for _ in 0..3 {
+                        let _ = show(device.as_mut(), stats);
+                    }
+                }
+                let recovered = device.init().is_ok() && show(device.as_mut(), stats).is_ok();
+                let commands = &panel.0.lock().unwrap().commands;
+                let harmful = commands.iter().any(|c| [0xaa, 0xf1, 0xf2].contains(c));
+                assert!(!harmful, "write {write}, {bytes} bytes: {commands:02x?}");
+                assert!(recovered || !watchdog, "write {write}, {bytes} bytes");
+            }
         }
     }
 }
