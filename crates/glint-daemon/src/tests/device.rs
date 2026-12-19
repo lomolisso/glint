@@ -119,6 +119,17 @@ fn six_failed_writes_give_the_device_back() {
 }
 
 #[test]
+fn a_device_under_control_is_released_when_it_is_given_up() {
+    let (rig, mut bench) = hub();
+    rig.hardware("toy-hub").only_full_speed = true;
+    // The restart works, so glint is in control when the sixth write fails.
+    run(&mut bench, 3);
+    assert_eq!(bench.state("toy-hub"), State::Failed);
+    assert_eq!(rig.hardware("toy-hub").mode, 1);
+    assert!(!marker(&rig, "toy-hub"));
+}
+
+#[test]
 fn a_restart_heals_a_device_that_left_software_mode() {
     let (rig, mut bench) = hub();
     run(&mut bench, 2);

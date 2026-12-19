@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use glint_client::types::State;
 use glint_core::Rgb;
 
-use super::rig::{Rig, eventually};
+use super::rig::{CONFIG, Rig, eventually};
 use crate::cooling::Cooling;
 use crate::daemon::Daemon;
 use crate::release::release;
@@ -114,20 +114,25 @@ fn a_stuck_device_delays_no_other_and_stops_the_watchdog() {
     let events = daemon.events();
     thread::scope(|scope| {
         let main = scope.spawn(move || daemon.supervise(|| sender.send(()).unwrap()));
-        rig.hardware("toy-hub").duties.clear();
-        eventually("new speeds", || !rig.hardware("toy-hub").duties.is_empty());
-        // At most one sign of life is left from before.
-        let signs = || alive.recv_timeout(Duration::from_millis(2500));
-        let _ = signs();
-        assert!(signs().is_err(), "the watchdog would not notice");
+        rig.configure(&CONFIG.replace("fixed = 60", "fixed = 80"));
+        shared.reload().unwrap();
+        eventually("new speeds", || {
+            rig.hardware("toy-hub").duties.get(&0) == Some(&80)
+        });
+        // A few signs of life can be left from before. A healthy daemon gives one per second.
+        let signs = std::iter::from_fn(|| alive.recv_timeout(Duration::from_secs(2)).ok());
+        let signs = signs.take(5).count();
 
         events.send(Event::Stop).unwrap();
         eventually("the release of the hub", || {
             rig.hardware("toy-hub").mode == 1
         });
-        assert_eq!(stuck.mode, 2, "still stuck");
+        let still_stuck = stuck.mode == 2;
         drop(stuck);
+        // Asserts come after the join, or a failure would wait for the daemon forever.
         main.join().unwrap().unwrap();
+        assert!(still_stuck);
+        assert!(signs < 5, "the watchdog would not notice");
     });
     assert_eq!(rig.hardware("toy-screen").mode, 1);
 }

@@ -57,6 +57,8 @@ pub struct Hardware {
     pub pictures: Vec<u8>,
     /// Commands that get no reply.
     pub broken: Vec<u8>,
+    /// Takes no speed but 100, so it starts well and fails later.
+    pub only_full_speed: bool,
     /// Commands that panic.
     pub panics: Vec<u8>,
 }
@@ -65,7 +67,8 @@ impl Hardware {
     fn answer(&mut self, request: &[u8]) -> Option<Vec<u8>> {
         let (&command, data) = request.split_first()?;
         assert!(!self.panics.contains(&command), "a planned panic");
-        if self.broken.contains(&command) {
+        let slower = command == 2 && data.as_chunks::<2>().0.iter().any(|d| d[1] != 100);
+        if self.broken.contains(&command) || (slower && self.only_full_speed) {
             return None;
         }
         let mut reply = vec![command];
