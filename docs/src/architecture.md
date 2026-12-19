@@ -9,7 +9,7 @@ how the parts fit together and which rules hold everywhere.
 |---|---|
 | `glint-core` | Safe value types, device traits, data files, transports, sessions, recordings, test doubles |
 | `glint-drivers` | One directory per protocol, and the registry |
-| `glint-effects` | Effects, LED order across devices, pictures for screens |
+| `glint-effects` | Effects, LED order across devices, pictures and gauges for screens |
 | `glint-cooling` | Temperature sources, curves, failsafes |
 | `glint-client` | The public API: Varlink on a Unix socket |
 | `glint-daemon` | `glintd`, which owns the devices and runs the threads |

@@ -4,16 +4,19 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use glint_cooling::source::{Reader, SourceId};
+use glint_cooling::source::Reader;
 use glint_core::types::CONTROL_PERIOD;
-use glint_core::{Celsius, Rgb, TempKind};
+use glint_core::{Celsius, Rgb};
 use glint_effects::effect::Effect;
+use glint_effects::gauge::{Gauge, Layer};
 use glint_effects::layout::Layout;
+use glint_effects::screen::STILL;
 
 use crate::board::Status;
-use crate::look::{self, Heat, Lamp, Projection, Show};
+use crate::look::{self, Lamp, Projection, Show, Source};
 use crate::mailbox::Picture;
 use crate::shared::{Shared, led_count};
+use crate::values::{CpuLoad, Values};
 
 /// Time between two frames. Slower devices take the newest one when they are ready.
 const FRAME: Duration = Duration::from_millis(33);
@@ -34,6 +37,8 @@ struct LitLamp {
 
 struct Projector {
     projection: Projection,
+    /// The gauges as drawn for a size of the screen.
+    layer: Option<((u16, u16), Layer)>,
     /// When the next picture is due.
     next: Instant,
 }
@@ -50,7 +55,8 @@ pub struct Lights {
     /// The running devices.
     devices: BTreeMap<String, Status>,
     posted: BTreeMap<String, (Instant, Vec<Rgb>)>,
-    temperatures_at: Option<Instant>,
+    cpu_load: CpuLoad,
+    values_at: Option<Instant>,
 }
 
 impl Lights {
@@ -65,7 +71,8 @@ impl Lights {
             projectors: Vec::new(),
             devices: BTreeMap::new(),
             posted: BTreeMap::new(),
-            temperatures_at: None,
+            cpu_load: CpuLoad::default(),
+            values_at: None,
         }
     }
 
@@ -89,13 +96,13 @@ impl Lights {
             self.board = Some(board);
             self.change_devices(now);
         }
+        self.read_values(now);
         let mut next = now + IDLE;
         for projector in &mut self.projectors {
             if let Some(due) = projector.project(now, self.show.as_deref(), &self.devices) {
                 next = next.min(due);
             }
         }
-        self.read_temperatures(now);
         let mut frames = match self.show.clone() {
             Some(show) => self.render(now.saturating_duration_since(show.start)),
             None => self.first_light(),
@@ -137,12 +144,13 @@ impl Lights {
             .collect();
         let projector = |projection| Projector {
             projection,
+            layer: None,
             next: now,
         };
         self.projectors = projections.into_iter().map(projector).collect();
         self.show = show;
         self.board = None;
-        self.temperatures_at = None;
+        self.values_at = None;
     }
 
     /// Fits everything to the devices that run now.
@@ -177,18 +185,35 @@ impl Lights {
         self.devices = devices;
     }
 
-    fn read_temperatures(&mut self, now: Instant) {
-        if self.temperatures_at.is_some_and(|at| now < at) {
+    fn read_values(&mut self, now: Instant) {
+        if self.values_at.is_some_and(|at| now < at) {
             return;
         }
-        self.temperatures_at = Some(now + CONTROL_PERIOD);
-        if self.lamps.iter().all(|l| l.lamp.heat.is_none()) {
-            return;
-        }
+        self.values_at = Some(now + CONTROL_PERIOD);
+        let mut gauges = self.projectors.iter().flat_map(|p| &p.projection.gauges);
+        let cpu_load = match gauges.any(|(source, _)| *source == Source::CpuLoad) {
+            true => self.cpu_load.read(),
+            false => None,
+        };
         let devices = self.shared.board.all();
+        let mut values = Values {
+            devices: &devices,
+            reader: &mut self.reader,
+            cpu_load,
+            now,
+        };
         for lamp in &mut self.lamps {
             if let Some(heat) = &lamp.lamp.heat {
-                lamp.temperature = temperature(heat, &devices, &mut self.reader, now);
+                lamp.temperature = values.temperature(heat);
+            }
+        }
+        for projector in &mut self.projectors {
+            for (source, gauge) in &mut projector.projection.gauges {
+                let value = values.read(source);
+                if gauge.value != value {
+                    gauge.value = value;
+                    projector.layer = None;
+                }
             }
         }
     }
@@ -243,7 +268,7 @@ impl Lights {
 }
 
 impl Projector {
-    /// Posts the picture if it is due: an animation at its own delays, a still one every second.
+    /// Posts the picture if it is due: an animation at its own delays, anything else every second.
     fn project(
         &mut self,
         now: Instant,
@@ -254,55 +279,30 @@ impl Projector {
             device,
             settings,
             clip,
+            gauges,
             ..
         } = &self.projection;
-        let mailbox = devices.get(device)?.mailbox.as_ref()?;
-        let (_, clip) = clip.as_ref()?;
+        let status = devices.get(device)?;
+        let (mailbox, size) = (status.mailbox.as_ref()?, status.device.screen?);
         if self.next <= now {
-            let (frame, left) = clip.frame(now.saturating_duration_since(show?.start))?;
-            let picture = Picture {
-                settings: *settings,
-                frame: frame.clone(),
+            let time = now.saturating_duration_since(show?.start);
+            let (picture, left) = match clip {
+                Some((_, clip)) => clip.frame(time).map(|(frame, left)| (Some(frame), left))?,
+                None => (None, STILL),
             };
-            mailbox.post_picture(device, picture);
+            let frame = if gauges.is_empty() {
+                picture?.clone()
+            } else {
+                if self.layer.as_ref().is_none_or(|(drawn, _)| *drawn != size) {
+                    let gauges: Vec<Gauge> = gauges.iter().map(|(_, g)| g.clone()).collect();
+                    self.layer = Some((size, Layer::new(&gauges, size.0, size.1)));
+                }
+                self.layer.as_ref()?.1.over(picture)
+            };
+            let settings = *settings;
+            mailbox.post_picture(device, Picture { settings, frame });
             self.next = now + left;
         }
         Some(self.next)
-    }
-}
-
-/// `None` if the source fails. The effects then show their hottest color.
-fn temperature(
-    heat: &Heat,
-    devices: &[Status],
-    reader: &mut Reader,
-    now: Instant,
-) -> Option<Celsius> {
-    match heat {
-        Heat::Sensor { device, sensor } => devices
-            .iter()
-            .find(|s| s.device.name == *device)?
-            .readings
-            .iter()
-            .find(|r| r.info.name == *sensor)?
-            .fresh(now),
-        Heat::Any(kind) => devices
-            .iter()
-            .flat_map(|s| &s.readings)
-            .filter(|r| r.info.kind == *kind)
-            .filter_map(|r| r.fresh(now))
-            .max_by(|a, b| a.get().total_cmp(&b.get())),
-        Heat::Gpu => reader.read(&SourceId::Nvidia { index: 0 }).ok(),
-        // Intel and AMD.
-        Heat::Cpu => [("coretemp", "Package id 0"), ("k10temp", "Tctl")]
-            .into_iter()
-            .find_map(|(driver, label)| {
-                let source = SourceId::Hwmon {
-                    driver: driver.into(),
-                    label: label.into(),
-                    kind: TempKind::Cpu,
-                };
-                reader.read(&source).ok()
-            }),
     }
 }

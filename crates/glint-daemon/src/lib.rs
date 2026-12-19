@@ -30,6 +30,7 @@ pub mod release;
 pub mod server;
 pub mod shared;
 mod threads;
+mod values;
 
 #[cfg(test)]
 mod tests;

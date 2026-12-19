@@ -1,8 +1,9 @@
-//! Lighting effects, the LED order across devices, and pictures for screens.
+//! Lighting effects, the LED order across devices, and pictures and gauges for screens.
 //! No I/O and no clock: time is passed in.
 
 mod color;
 pub mod effect;
+pub mod gauge;
 pub mod layout;
 mod random;
 pub mod screen;

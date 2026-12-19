@@ -11,10 +11,11 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Instant;
 
-use glint_client::types::{Light, Look, Panel, Screen};
+use glint_client::types::{self, Light, Look, Panel, Screen};
 use glint_core::device::{Overlay, PanelSettings, ScreenSettings, Zone};
 use glint_core::{Rgb, TempKind};
 use glint_effects::effect::{Effect, EffectConfig, Stop};
+use glint_effects::gauge::{Gauge, MAX_GAUGES};
 use glint_effects::layout::{Layout, Segment};
 use glint_effects::screen::Clip;
 use nix::fcntl::OFlag;
@@ -27,6 +28,7 @@ use crate::lock;
 const MAX_PICTURE: u64 = 64 << 20;
 const MAX_SCREENS: usize = 16;
 const MAX_LIGHTS: usize = 256;
+const MAX_LABEL: usize = 16;
 
 /// Values of a panel, in the order of [`PanelSettings::shown`].
 const VALUES: [&str; 8] = [
@@ -63,12 +65,22 @@ pub struct Lamp {
     pub heat: Option<Heat>,
 }
 
+/// What a gauge shows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Source {
+    Heat(Heat),
+    CpuLoad,
+    GpuLoad,
+    Pump,
+}
+
 #[derive(Debug, Clone)]
 pub struct Projection {
     pub device: String,
-    pub picture: PathBuf,
+    pub picture: Option<PathBuf>,
+    pub gauges: Vec<(Source, Gauge)>,
     pub settings: ScreenSettings,
-    /// Decoded for this size. `None` if the screen was missing.
+    /// Decoded for this size. `None` without a picture or if the screen was missing.
     pub clip: Option<((u16, u16), Arc<Clip>)>,
 }
 
@@ -143,7 +155,10 @@ impl Scene {
                 // The client knows its own path, not that of the copy.
                 let own_path = |error: String| {
                     let paths = copies.iter().zip(&given);
-                    paths.fold(error, |e, (copy, path)| e.replace(copy, path))
+                    paths.fold(error, |e, pair| match pair {
+                        (Some(copy), Some(path)) => e.replace(copy, path),
+                        _ => e,
+                    })
                 };
                 prepare(look, board).map_err(own_path)
             })
@@ -239,11 +254,8 @@ fn check(look: Look, board: &Board) -> Result<Show, String> {
         let lamp = lamp(light)?;
         Effect::new(&lamp.effect, 0).map_err(|e| e.to_string())?;
         Layout::new(&lamp.order, &all_zones).map_err(|e| e.to_string())?;
-        if let Some(Heat::Sensor { device, sensor }) = &lamp.heat
-            && let Some(status) = running.get(device)
-            && !status.device.sensors.iter().any(|s| s.name == *sensor)
-        {
-            return Err(format!("`{device}` has no sensor `{sensor}`"));
+        if let Some(heat) = &lamp.heat {
+            check_sensor(heat, &running)?;
         }
         lamps.push(lamp);
     }
@@ -253,13 +265,18 @@ fn check(look: Look, board: &Board) -> Result<Show, String> {
     for screen in &look.screens {
         let device = &screen.device;
         if !seen.insert(device) {
-            return Err(format!("`{device}` has two pictures"));
+            return Err(format!("`{device}` is in the look twice"));
         }
         let mut projection = projection(screen)?;
         if let Some(status) = running.get(device) {
             let size = status.device.screen;
             let size = size.ok_or_else(|| format!("`{device}` has no screen for pictures"))?;
             projection.load(size)?;
+            for (source, _) in &projection.gauges {
+                if let Source::Heat(heat) = source {
+                    check_sensor(heat, &running)?;
+                }
+            }
         }
         projections.push(projection);
     }
@@ -313,6 +330,80 @@ fn check(look: Look, board: &Board) -> Result<Show, String> {
     })
 }
 
+fn check_sensor(heat: &Heat, running: &BTreeMap<String, Status>) -> Result<(), String> {
+    if let Heat::Sensor { device, sensor } = heat
+        && let Some(status) = running.get(device)
+        && !status.device.sensors.iter().any(|s| s.name == *sensor)
+    {
+        return Err(format!("`{device}` has no sensor `{sensor}`"));
+    }
+    Ok(())
+}
+
+/// The temperature an effect or a gauge is named after.
+fn heat(name: &str) -> Option<Heat> {
+    match name {
+        "cpu-temperature" => Some(Heat::Cpu),
+        "gpu-temperature" => Some(Heat::Gpu),
+        "liquid-temperature" => Some(Heat::Any(TempKind::Coolant)),
+        "probe-temperature" => Some(Heat::Any(TempKind::Probe)),
+        _ => None,
+    }
+}
+
+fn named_sensor(sensor: &types::SensorRef) -> Heat {
+    Heat::Sensor {
+        device: sensor.device.clone(),
+        sensor: sensor.sensor.clone(),
+    }
+}
+
+/// The values that fill a ring are those of OpenLinkHub.
+fn gauge(gauge: &types::Gauge) -> Result<(Source, Gauge), String> {
+    let name = gauge.value.as_str();
+    let (source, label, max) = match name {
+        "cpu-temperature" => (None, "CPU °C", 100),
+        "gpu-temperature" => (None, "GPU °C", 90),
+        "liquid-temperature" => (None, "LIQUID °C", 60),
+        "probe-temperature" => (None, "PROBE °C", 60),
+        "cpu-load" => (Some(Source::CpuLoad), "CPU %", 100),
+        "gpu-load" => (Some(Source::GpuLoad), "GPU %", 100),
+        "pump-speed" => (Some(Source::Pump), "PUMP RPM", 5000),
+        _ => return Err(format!("a gauge cannot show `{name}`")),
+    };
+    let source = match (source, &gauge.sensor, heat(name)) {
+        (Some(_), Some(_), _) => return Err(format!("`{name}` takes no sensor")),
+        (Some(source), None, _) => source,
+        (None, Some(sensor), _) => Source::Heat(named_sensor(sensor)),
+        (None, None, heat) => Source::Heat(heat.ok_or("this gauge has no source")?),
+    };
+    let max = gauge.max.unwrap_or(max);
+    if max == 0 {
+        return Err("`max` of a gauge must be at least 1".into());
+    }
+    let label = gauge.label.as_deref().unwrap_or(label);
+    if label.chars().count() > MAX_LABEL {
+        return Err(format!("a label has at most {MAX_LABEL} characters"));
+    }
+    let white = Rgb::new(255, 255, 255);
+    let mut colors = gauge
+        .colors
+        .iter()
+        .map(|c| color(c))
+        .collect::<Result<Vec<_>, _>>()?;
+    if colors.is_empty() {
+        colors.push(white);
+    }
+    let shown = Gauge {
+        value: None,
+        max,
+        label: label.into(),
+        colors,
+        text: gauge.text.as_deref().map_or(Ok(white), color)?,
+    };
+    Ok((source, shown))
+}
+
 fn color(text: &str) -> Result<Rgb, String> {
     Rgb::try_from(text.to_string())
 }
@@ -328,21 +419,11 @@ fn lamp(light: &Light) -> Result<Lamp, String> {
         zone: s.zone.clone(),
         leds: s.leds,
     });
-    let heat = match light.effect.as_str() {
-        "cpu-temperature" => Some(Heat::Cpu),
-        "gpu-temperature" => Some(Heat::Gpu),
-        "liquid-temperature" => Some(Heat::Any(TempKind::Coolant)),
-        "probe-temperature" => Some(Heat::Any(TempKind::Probe)),
-        _ => None,
-    };
-    let heat = match (&light.sensor, heat) {
+    let heat = match (&light.sensor, heat(&light.effect)) {
         (Some(_), None) => {
             return Err(format!("effect `{}` takes no sensor", light.effect));
         }
-        (Some(sensor), Some(_)) => Some(Heat::Sensor {
-            device: sensor.device.clone(),
-            sensor: sensor.sensor.clone(),
-        }),
+        (Some(sensor), Some(_)) => Some(named_sensor(sensor)),
         (None, heat) => heat,
     };
     Ok(Lamp {
@@ -370,9 +451,17 @@ fn projection(screen: &Screen) -> Result<Projection, String> {
         270 => 3,
         other => return Err(format!("rotation {other} is not 0, 90, 180 or 270")),
     };
+    let device = &screen.device;
+    if screen.picture.is_none() && screen.gauges.is_empty() {
+        return Err(format!("`{device}` needs a picture or gauges"));
+    }
+    if screen.gauges.len() > MAX_GAUGES {
+        return Err(format!("`{device}` has room for {MAX_GAUGES} gauges"));
+    }
     Ok(Projection {
-        device: screen.device.clone(),
-        picture: screen.picture.clone().into(),
+        device: device.clone(),
+        picture: screen.picture.as_ref().map(PathBuf::from),
+        gauges: screen.gauges.iter().map(gauge).collect::<Result<_, _>>()?,
         settings: ScreenSettings {
             brightness,
             rotation,
@@ -444,8 +533,10 @@ fn panel_settings(panel: &Panel) -> Result<PanelSettings, String> {
 
 impl Projection {
     pub fn load(&mut self, size: (u16, u16)) -> Result<(), String> {
-        if self.clip.as_ref().is_none_or(|(loaded, _)| *loaded != size) {
-            let clip = Clip::load(&self.picture, size.0, size.1);
+        if let Some(picture) = &self.picture
+            && self.clip.as_ref().is_none_or(|(loaded, _)| *loaded != size)
+        {
+            let clip = Clip::load(picture, size.0, size.1);
             self.clip = Some((size, Arc::new(clip.map_err(|e| e.to_string())?)));
         }
         Ok(())
@@ -484,13 +575,16 @@ impl Store {
             return Err(format!("a look has at most {MAX_SCREENS} screens"));
         }
         for screen in &mut look.screens {
+            let Some(path) = &mut screen.picture else {
+                continue;
+            };
             let picture = user
-                .read_picture(Path::new(&screen.picture))
-                .map_err(|e| format!("{}: {e}", screen.picture))?;
+                .read_picture(Path::new(path))
+                .map_err(|e| format!("{path}: {e}"))?;
             let name = format!("{:016x}", self.1.hash_one(&picture));
             let copy = self.pictures().join(name);
             replace(&copy, &picture).map_err(|e| format!("picture not stored: {e}"))?;
-            screen.picture = copy.to_string_lossy().into();
+            *path = copy.to_string_lossy().into();
         }
         Ok(look)
     }
@@ -499,7 +593,8 @@ impl Store {
     fn clean(&self, look: &Look) {
         let files = fs::read_dir(self.pictures()).into_iter().flatten();
         for path in files.flatten().map(|file| file.path()) {
-            if !look.screens.iter().any(|s| Path::new(&s.picture) == path)
+            let mut used = look.screens.iter().flat_map(|s| &s.picture);
+            if !used.any(|p| Path::new(p) == path)
                 && let Err(e) = fs::remove_file(&path)
             {
                 tracing::warn!("{}: {e}", path.display());

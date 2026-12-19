@@ -59,7 +59,26 @@ type Light (
 type SensorRef (device: string, sensor: string)
 
 # `picture` is the absolute path of a PNG, JPEG or GIF file. Rotation is 0, 90, 180 or 270.
-type Screen (device: string, picture: string, brightness: ?int, rotation: ?int)
+# At most two gauges are drawn over the picture, or over black without one.
+type Screen (
+  device: string,
+  picture: ?string,
+  brightness: ?int,
+  rotation: ?int,
+  gauges: []Gauge
+)
+
+# A live number with a ring that `max` fills. `value` is `cpu-temperature`, `gpu-temperature`,
+# `liquid-temperature`, `probe-temperature`, `cpu-load`, `gpu-load` or `pump-speed`.
+# `sensor` is for temperatures only. `colors` run along the ring, `text` colors number and label.
+type Gauge (
+  value: string,
+  sensor: ?SensorRef,
+  colors: []string,
+  text: ?string,
+  label: ?string,
+  max: ?int
+)
 
 # Live values on a panel of a graphics card. `values` are `temperature`, `core-clock`, `core-load`,
 # `fan-speed`, `memory-clock`, `memory-load` and `power`, all of them if left out. They take turns,

@@ -117,9 +117,10 @@ fn special_files_are_not_even_opened() {
         lights: vec![],
         screens: vec![Screen {
             device: "x".into(),
-            picture: path.to_string_lossy().into(),
+            picture: Some(path.to_string_lossy().into()),
             brightness: None,
             rotation: None,
+            gauges: vec![],
         }],
         panels: vec![],
     };
@@ -188,7 +189,7 @@ fn names_of_copies_tell_nothing() {
             .set(picture(&path), &bench.shared.board)
             .unwrap();
         let copy = bench.shared.scene.look().screens[0].picture.clone();
-        copy.rsplit('/').next().unwrap().to_string()
+        copy.unwrap().rsplit('/').next().unwrap().to_string()
     };
     assert_ne!(name(&a), name(&b));
 }
@@ -196,9 +197,10 @@ fn names_of_copies_tell_nothing() {
 fn picture(path: &std::path::Path) -> Look {
     let screen = Screen {
         device: "not-there".into(),
-        picture: path.to_string_lossy().into(),
+        picture: Some(path.to_string_lossy().into()),
         brightness: None,
         rotation: None,
+        gauges: vec![],
     };
     Look {
         lights: vec![],

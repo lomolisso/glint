@@ -12,6 +12,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+ab_glyph.workspace = true
 glint-core.workspace = true
 image.workspace = true
 serde.workspace = true

@@ -18,4 +18,5 @@ zone = "pump"
 [[screens]]
 device = "cap"
 picture = "/a/b.png"
+gauges = []
 --- stderr ---

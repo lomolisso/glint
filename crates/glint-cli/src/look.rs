@@ -13,9 +13,12 @@ pub fn read(file: &Path) -> Result<Look> {
         toml::from_str(&text).with_context(|| format!("{} is not a valid look", file.display()))?;
     let dir = file.parent().unwrap_or(Path::new(""));
     for screen in &mut look.screens {
-        let path = absolute(dir.join(&screen.picture))?;
+        let Some(picture) = &mut screen.picture else {
+            continue;
+        };
+        let path = absolute(dir.join(&picture))?;
         let path = path.to_str().context("a picture path is not UTF-8")?;
-        screen.picture = path.into();
+        *picture = path.into();
     }
     Ok(look)
 }
@@ -59,7 +62,7 @@ pub fn one_color(look: Look, devices: &[Device], color: String) -> Result<Look> 
 
 #[cfg(test)]
 mod tests {
-    use glint_client::types::{Overlay, Panel, Screen, SensorRef, Stop};
+    use glint_client::types::{Gauge, Overlay, Panel, Screen, SensorRef, Stop};
 
     use super::*;
 
@@ -82,11 +85,14 @@ mod tests {
         fs::write(&file, FILE).unwrap();
         let look = read(&file).unwrap();
         let picture = dir.path().join("cat.gif");
-        assert_eq!(look.screens[0].picture, picture.to_str().unwrap());
+        assert_eq!(look.screens[0].picture.as_deref(), picture.to_str());
         assert_eq!(look.lights[0].order[0].leds, Some((5, 0)));
 
         fs::write(&file, FILE.replace("cat.gif", "/a/cat.gif")).unwrap();
-        assert_eq!(read(&file).unwrap().screens[0].picture, "/a/cat.gif");
+        assert_eq!(
+            read(&file).unwrap().screens[0].picture.as_deref(),
+            Some("/a/cat.gif")
+        );
         fs::write(&file, FILE.replace("stops", "stop")).unwrap();
         assert!(format!("{:#}", read(&file).unwrap_err()).contains("unknown field `stop`"));
     }
@@ -115,9 +121,14 @@ mod tests {
             }],
             screens: vec![Screen {
                 device: "cap".into(),
-                picture: "/a/b.png".into(),
-                brightness: None,
+                picture: Some("/a/b.png".into()),
                 rotation: Some(90),
+                gauges: vec![Gauge {
+                    value: "cpu-load".into(),
+                    max: Some(50),
+                    ..Gauge::default()
+                }],
+                ..Screen::default()
             }],
             panels: vec![Panel {
                 device: "card".into(),

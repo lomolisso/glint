@@ -27,7 +27,7 @@ const MAX_PIXELS: u64 = 1 << 30;
 /// For animation frames without a delay, as in OpenLinkHub.
 const NO_DELAY: Duration = Duration::from_millis(100);
 /// How often a still picture is sent again. It is not known how long a screen keeps one.
-const STILL: Duration = Duration::from_secs(1);
+pub const STILL: Duration = Duration::from_secs(1);
 
 /// A picture or animation, scaled to a screen.
 #[derive(Debug)]

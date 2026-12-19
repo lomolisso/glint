@@ -18,6 +18,7 @@ glint-cooling = { path = "crates/glint-cooling" }
 glint-client = { path = "crates/glint-client" }
 glint-daemon = { path = "crates/glint-daemon" }
 
+ab_glyph = "0.2.33"
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
 i2cdev = "0.6"

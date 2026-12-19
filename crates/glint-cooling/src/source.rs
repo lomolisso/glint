@@ -5,8 +5,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use glint_core::{Celsius, TempKind};
-use nvml_wrapper::Nvml;
 use nvml_wrapper::enum_wrappers::device::TemperatureSensor;
+use nvml_wrapper::error::NvmlError;
+use nvml_wrapper::{Device, Nvml};
 use serde::{Deserialize, Serialize};
 
 /// Where a temperature comes from, as written in the configuration.
@@ -93,19 +94,30 @@ impl Reader {
     }
 
     fn nvidia(&mut self, index: u32) -> Result<Celsius, String> {
+        let value = self.ask_nvidia(index, |gpu| gpu.temperature(TemperatureSensor::Gpu))?;
+        Celsius::new(TempKind::Gpu, f64::from(value)).map_err(|e| e.to_string())
+    }
+
+    /// How busy an NVIDIA graphics card is, in percent.
+    pub fn nvidia_load(&mut self, index: u32) -> Result<u32, String> {
+        self.ask_nvidia(index, |gpu| gpu.utilization_rates().map(|u| u.gpu))
+    }
+
+    fn ask_nvidia(
+        &mut self,
+        index: u32,
+        question: impl Fn(&Device<'_>) -> Result<u32, NvmlError>,
+    ) -> Result<u32, String> {
         let nvml = match &mut self.nvml {
             Some(nvml) => nvml,
             none => none.insert(Nvml::init().map_err(|e| e.to_string())?),
         };
-        let value = nvml
-            .device_by_index(index)
-            .and_then(|gpu| gpu.temperature(TemperatureSensor::Gpu));
+        let value = nvml.device_by_index(index).and_then(|gpu| question(&gpu));
         if value.is_err() {
             // Start over next time, the driver may have been reloaded.
             self.nvml = None;
         }
-        let value = value.map_err(|e| e.to_string())?;
-        Celsius::new(TempKind::Gpu, f64::from(value)).map_err(|e| e.to_string())
+        value.map_err(|e| e.to_string())
     }
 }
 

@@ -7,7 +7,7 @@ glint takes from each project, and where and why it does something else.
 
 | Project | License | What glint uses |
 |---|---|---|
-| [OpenLinkHub](https://github.com/jurkovic-nikola/OpenLinkHub) | GPL-3.0-or-later | Corsair hubs and LCD cap, part of the DDR5 driver, all effects |
+| [OpenLinkHub](https://github.com/jurkovic-nikola/OpenLinkHub) | GPL-3.0-or-later | Corsair hubs and LCD cap, part of the DDR5 driver, all effects, the idea of the gauges |
 | [OpenRGB](https://gitlab.com/CalcProgrammer1/OpenRGB) | GPL-2.0-or-later | Gigabyte graphics cards, MSI motherboards, identification of DDR5 modules |
 | [liquidctl](https://github.com/liquidctl/liquidctl) | GPL-3.0-or-later | Protocol notes on the Commander Core, safety practice, tests with fake devices |
 | [aorus-rtx30-lcd](https://github.com/whiwoon/aorus-rtx30-lcd) | MIT | Protocol of the LCD Edge View panel |

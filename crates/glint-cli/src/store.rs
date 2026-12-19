@@ -53,11 +53,16 @@ pub fn run(client: &mut Client, device: &str, file: &Path) -> Result<()> {
         };
         if shown != Some(percent) {
             let start = if io::stderr().is_terminal() {
-                "\r"
+                // Also clears the line.
+                "\r\x1b[K"
             } else {
                 "\n"
             };
-            eprint!("{start}{percent} percent");
+            let progress = match percent {
+                0 => "Erasing the old picture, up to two minutes".into(),
+                _ => format!("{percent} percent"),
+            };
+            eprint!("{start}{progress}");
             shown = Some(percent);
         }
         sleep(Duration::from_millis(500));

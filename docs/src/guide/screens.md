@@ -18,7 +18,7 @@ interval = 5
 
 | Screen | Pictures | What glint shows |
 |---|---|---|
-| Corsair LCD cap, 480x480 | Sent live, nothing is stored | Pictures and animations |
+| Corsair LCD cap, 480x480 | Sent live, nothing is stored | Pictures, animations, live gauges |
 | AORUS LCD Edge View, 320x170 | Each one is written to flash memory | Live values, a clock, or the stored picture |
 
 ## Corsair LCD cap
@@ -31,6 +31,40 @@ the file can be moved or deleted afterwards.
 
 Brightness is 0 to 100, rotation 0, 90, 180 or 270 degrees. On exit the screen returns
 to its own picture.
+
+### Gauges
+
+A gauge shows a live number with a ring. One gauge takes the whole ring, two share it. The first is on
+the left:
+
+```toml
+[[screens]]
+device = "corsair-elite-lcd-cap"
+
+[[screens.gauges]]
+value = "liquid-temperature"
+colors = ["#750017", "#ff0000"]
+
+[[screens.gauges]]
+value = "cpu-load"
+label = "LOAD %"
+```
+
+| `value` | Shows | Full ring |
+|---|---|---|
+| `cpu-temperature` | Processor, °C | 100 |
+| `gpu-temperature` | First NVIDIA card, °C | 90 |
+| `liquid-temperature` | Hottest coolant sensor, °C | 60 |
+| `probe-temperature` | Hottest probe, °C | 60 |
+| `cpu-load`, `gpu-load` | Percent | 100 |
+| `pump-speed` | The first pump, turns per minute | 5000 |
+
+Everything else is optional. `colors` run along the ring, `text` is the color of number and label, `label`
+has up to 16 characters, and `max` is the value that fills the ring. `sensor` names another sensor for a
+temperature, as for [lights](lighting.md).
+
+Values change once per second. One that cannot be read is shown as `--`. With a `picture`, the gauges are
+drawn over it.
 
 The screen is a USB device of its own. A problem with it cannot delay the pump.
 

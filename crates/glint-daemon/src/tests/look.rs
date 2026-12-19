@@ -3,7 +3,7 @@
 use std::fs;
 use std::time::Duration;
 
-use glint_client::types::{Light, Look, Overlay, Panel, Screen, Segment, SensorRef, State};
+use glint_client::types::{Gauge, Light, Look, Overlay, Panel, Screen, Segment, SensorRef, State};
 use glint_core::Rgb;
 use glint_core::device::PanelStats;
 
@@ -44,9 +44,10 @@ fn picture(path: &str) -> Look {
         lights: vec![],
         screens: vec![Screen {
             device: "toy-screen".into(),
-            picture: path.into(),
+            picture: Some(path.into()),
             brightness: Some(40),
             rotation: Some(90),
+            gauges: vec![],
         }],
         panels: vec![],
     }
@@ -178,6 +179,98 @@ fn pictures_are_copied_and_shown() {
     assert_eq!(copies(), 0);
 }
 
+fn gauges(gauges: Vec<Gauge>) -> Look {
+    let mut look = picture("");
+    look.screens[0].picture = None;
+    look.screens[0].gauges = gauges;
+    look
+}
+
+fn gauge(value: &str) -> Gauge {
+    Gauge {
+        value: value.into(),
+        ..Gauge::default()
+    }
+}
+
+/// The made-up screen keeps the first byte of a picture: the red of a corner, which the ring barely
+/// touches.
+#[test]
+fn gauges_are_shown_with_and_without_a_picture() {
+    let rig = Rig::new(&["toy-hub", "toy-screen"]);
+    let (mut bench, mut lights_loop) = started(&rig);
+    let mut coolant = gauge("liquid-temperature");
+    coolant.sensor = Some(SensorRef {
+        device: "toy-hub".into(),
+        sensor: "coolant".into(),
+    });
+    let mut look = gauges(vec![coolant, gauge("cpu-load")]);
+    let shared = bench.shared.clone();
+    shared.scene.set(look.clone(), &shared.board).unwrap();
+    paint(&mut bench, &mut lights_loop);
+    let dark = rig.hardware("toy-screen").pictures.clone();
+    assert!(dark.len() == 1 && dark[0] < 64, "over black: {dark:?}");
+    bench.now += Duration::from_secs(1);
+    paint(&mut bench, &mut lights_loop);
+    assert_eq!(
+        rig.hardware("toy-screen").pictures.len(),
+        2,
+        "once a second"
+    );
+    let copies = rig.path("state/pictures");
+    assert!(fs::read_dir(copies).map_or(0, Iterator::count) == 0);
+
+    let file = rig.path("dot.png");
+    fs::write(&file, RED_DOT).unwrap();
+    look.screens[0].picture = Some(file.to_string_lossy().into());
+    shared.scene.set(look, &shared.board).unwrap();
+    paint(&mut bench, &mut lights_loop);
+    let red = rig.hardware("toy-screen").pictures[2];
+    assert!(red > 128, "over the picture: {red}");
+
+    let mut next = rig.bench();
+    next.settle();
+    next.shared.scene.restore(&next.shared.board);
+    assert_eq!(next.shared.scene.look().screens[0].gauges.len(), 2);
+}
+
+#[test]
+fn mistakes_in_gauges_are_errors() {
+    let rig = Rig::new(&["toy-hub", "toy-screen"]);
+    let (bench, _) = started(&rig);
+    let with = |change: &dyn Fn(&mut Gauge), value| {
+        let mut wrong = gauge(value);
+        change(&mut wrong);
+        gauges(vec![wrong])
+    };
+    let sensor = |g: &mut Gauge| {
+        g.sensor = Some(SensorRef {
+            device: "toy-hub".into(),
+            sensor: "nothing".into(),
+        });
+    };
+    for (look, problem) in [
+        (gauges(vec![]), "a picture or gauges"),
+        (gauges(vec![gauge("cpu-load"); 3]), "room for 2"),
+        (gauges(vec![gauge("mood")]), "cannot show `mood`"),
+        (with(&sensor, "cpu-load"), "takes no sensor"),
+        (with(&sensor, "liquid-temperature"), "no sensor `nothing`"),
+        (with(&|g| g.max = Some(0), "cpu-load"), "at least 1"),
+        (with(&|g| g.label = Some("x".repeat(17)), "cpu-load"), "16"),
+        (
+            with(&|g| g.text = Some("red".into()), "cpu-load"),
+            "not a color",
+        ),
+    ] {
+        let error = bench
+            .shared
+            .scene
+            .set(look, &bench.shared.board)
+            .unwrap_err();
+        assert!(error.contains(problem), "{problem}: {error}");
+    }
+}
+
 #[test]
 fn mistakes_change_nothing() {
     let rig = Rig::new(&["toy-hub", "toy-screen"]);
@@ -192,7 +285,7 @@ fn mistakes_change_nothing() {
     let mut no_screen = picture("/x");
     let dot = rig.path("dot.png");
     fs::write(&dot, RED_DOT).unwrap();
-    no_screen.screens[0].picture = dot.to_string_lossy().into();
+    no_screen.screens[0].picture = Some(dot.to_string_lossy().into());
     no_screen.screens[0].device = "toy-hub".into();
     let mut sensor = light("static", &[], &[]);
     sensor.sensor = Some(SensorRef {
