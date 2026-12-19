@@ -2,6 +2,9 @@
 Description=Lights, fans, pumps and screens
 Documentation=https://github.com/lomolisso/glint
 After=systemd-modules-load.service
+# DeviceAllow knows only drivers that are loaded. Without the module this does nothing.
+Wants=modprobe@nvidia.service
+After=modprobe@nvidia.service
 # After five failures in five minutes the devices stay in their own control.
 StartLimitIntervalSec=300
 StartLimitBurst=5

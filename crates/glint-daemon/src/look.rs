@@ -2,10 +2,11 @@
 
 use std::collections::{BTreeMap, HashSet};
 use std::fs::{self, OpenOptions};
-use std::hash::{DefaultHasher, Hash, Hasher};
+use std::hash::{BuildHasher, RandomState};
 use std::io::{self, Read};
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Instant;
@@ -17,6 +18,8 @@ use glint_effects::effect::{Effect, EffectConfig, Stop};
 use glint_effects::layout::{Layout, Segment};
 use glint_effects::screen::Clip;
 use nix::fcntl::OFlag;
+use nix::sys::statfs::{self, fstatfs};
+use nix::unistd::{Gid, Uid, geteuid, setfsgid, setfsuid};
 
 use crate::board::{Board, Status};
 use crate::lock;
@@ -87,7 +90,7 @@ pub struct Scene {
 impl Scene {
     pub fn new(dir: &Path) -> Self {
         Self {
-            store: Store(dir.into()),
+            store: Store(dir.into(), RandomState::new()),
             state: Mutex::default(),
             changed: Condvar::new(),
             preparing: Mutex::default(),
@@ -107,13 +110,27 @@ impl Scene {
         }
     }
 
-    /// Checks, stores and shows a look. Nothing changes on an error.
+    #[cfg(test)]
     pub fn set(&self, look: Look, board: &Board) -> Result<(), String> {
+        self.set_for(User::me(), look, board)
+    }
+
+    /// Checks, stores and shows a look from a client. Nothing changes on an error.
+    pub fn set_for(&self, user: User, look: Look, board: &Board) -> Result<(), String> {
         let _guard = lock(&self.preparing);
+        let given: Vec<_> = look.screens.iter().map(|s| s.picture.clone()).collect();
         let result = self
             .store
-            .copy_pictures(look)
-            .and_then(|look| prepare(look, board))
+            .copy_pictures(look, user)
+            .and_then(|look| {
+                let copies: Vec<_> = look.screens.iter().map(|s| s.picture.clone()).collect();
+                // The client knows its own path, not that of the copy.
+                let own_path = |error: String| {
+                    let paths = copies.iter().zip(&given);
+                    paths.fold(error, |e, (copy, path)| e.replace(copy, path))
+                };
+                prepare(look, board).map_err(own_path)
+            })
             .and_then(|show| self.store.save(&show.look).map(|()| show));
         let result = result.map(|show| self.show(show));
         self.store.clean(&self.look());
@@ -179,8 +196,14 @@ pub fn zones(status: &Status) -> Vec<Zone> {
         .collect()
 }
 
-/// Checks a look against the devices that run now. Missing ones are skipped.
+/// [`check`], where a picture that breaks a decoder does not stop the daemon.
 fn prepare(look: Look, board: &Board) -> Result<Show, String> {
+    let checked = catch_unwind(AssertUnwindSafe(|| check(look, board)));
+    checked.unwrap_or_else(|_| Err("this look cannot be shown".into()))
+}
+
+/// Checks a look against the devices that run now. Missing ones are skipped.
+fn check(look: Look, board: &Board) -> Result<Show, String> {
     if look.lights.len() > MAX_LIGHTS || look.screens.len() > MAX_SCREENS {
         return Err(format!(
             "a look has at most {MAX_LIGHTS} lights and {MAX_SCREENS} screens"
@@ -309,8 +332,9 @@ impl Projection {
     }
 }
 
-/// `/var/lib/glint`: the last look and its pictures.
-struct Store(PathBuf);
+/// `/var/lib/glint`: the last look and its pictures. Clients see the names of the copies, so these
+/// come from a hash with a secret key and tell nothing about the contents.
+struct Store(PathBuf, RandomState);
 
 impl Store {
     fn pictures(&self) -> PathBuf {
@@ -335,16 +359,16 @@ impl Store {
     }
 
     /// Copies every picture, so a look survives moved files. The copies replace the paths.
-    fn copy_pictures(&self, mut look: Look) -> Result<Look, String> {
+    fn copy_pictures(&self, mut look: Look, user: User) -> Result<Look, String> {
         if look.screens.len() > MAX_SCREENS {
             return Err(format!("a look has at most {MAX_SCREENS} screens"));
         }
         for screen in &mut look.screens {
-            let picture = read_picture(Path::new(&screen.picture))
+            let picture = user
+                .read_picture(Path::new(&screen.picture))
                 .map_err(|e| format!("{}: {e}", screen.picture))?;
-            let mut hasher = DefaultHasher::new();
-            picture.hash(&mut hasher);
-            let copy = self.pictures().join(format!("{:016x}", hasher.finish()));
+            let name = format!("{:016x}", self.1.hash_one(&picture));
+            let copy = self.pictures().join(name);
             replace(&copy, &picture).map_err(|e| format!("picture not stored: {e}"))?;
             screen.picture = copy.to_string_lossy().into();
         }
@@ -379,9 +403,43 @@ fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
     fs::rename(new, path)
 }
 
-/// Reads a picture for a client that may have fewer rights than the daemon. Opening some special
-/// files has effects, `/dev/watchdog` for example restarts the computer. So the path is looked up
-/// without opening it first. No error tells anything about the contents.
+/// Who asks for a look.
+#[derive(Debug, Clone, Copy)]
+pub struct User {
+    pub uid: u32,
+    pub gid: u32,
+}
+
+impl User {
+    #[cfg(test)]
+    pub fn me() -> Self {
+        let (uid, gid) = (geteuid().as_raw(), nix::unistd::getegid().as_raw());
+        Self { uid, gid }
+    }
+
+    /// Reads a picture with the rights of the user, not with those of the daemon. Additional groups
+    /// of the user do not count.
+    fn read_picture(self, path: &Path) -> Result<Vec<u8>, String> {
+        if !geteuid().is_root() || self.uid == 0 {
+            return read_picture(path);
+        }
+        // Both calls change only the thread that makes them, so it ends right after.
+        let read = || {
+            setfsgid(Gid::from_raw(self.gid));
+            setfsuid(Uid::from_raw(self.uid));
+            // They report no failure, but return what was set before. This value is never valid.
+            if setfsuid(Uid::from_raw(u32::MAX)).as_raw() != self.uid {
+                return Err("the rights of the user cannot be taken".into());
+            }
+            read_picture(path)
+        };
+        std::thread::scope(|s| s.spawn(read).join())
+            .unwrap_or_else(|_| Err("the picture cannot be read".into()))
+    }
+}
+
+/// Opening some special files has effects, `/dev/watchdog` for example restarts the computer. So the
+/// path is looked up without opening it first.
 fn read_picture(path: &Path) -> Result<Vec<u8>, String> {
     if !path.is_absolute() {
         return Err("the path must be absolute".into());
@@ -394,9 +452,14 @@ fn read_picture(path: &Path) -> Result<Vec<u8>, String> {
     let place = open(path, OFlag::O_PATH)?;
     let info = place.metadata().map_err(|e| e.to_string())?;
     let same = PathBuf::from(format!("/proc/self/fd/{}", place.as_raw_fd()));
-    let target = fs::read_link(&same).map_err(|e| e.to_string())?;
-    let special = ["/proc", "/sys", "/dev"];
-    if !info.is_file() || special.iter().any(|dir| target.starts_with(dir)) {
+    let system = fstatfs(&place).map_err(|e| e.to_string())?;
+    let special = [
+        statfs::PROC_SUPER_MAGIC,
+        statfs::SYSFS_MAGIC,
+        statfs::DEBUGFS_MAGIC,
+        statfs::TRACEFS_MAGIC,
+    ];
+    if !info.is_file() || special.contains(&system.filesystem_type()) {
         return Err("not a regular file".into());
     }
     let file = open(&same, OFlag::O_NONBLOCK | OFlag::O_NOCTTY)?;

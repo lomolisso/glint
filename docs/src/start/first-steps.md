@@ -33,6 +33,9 @@ curve for the fans.
 
 The answers go to `/etc/glint/config.toml`. Nothing is sent to a device yet.
 
+Do not skip this step. Without the file, glint uses every device that was tested on hardware and has no
+known risk, with all fans and pumps at 100 percent.
+
 ## 4. Start the daemon
 
 ```console
@@ -44,7 +47,8 @@ The daemon takes control, starts every fan and pump at 100 percent, then follows
 that the pump and all fans turn and that the temperatures look right.
 
 If the daemon does not start, `journalctl -u glintd` says why. The devices then stay in their own
-control.
+control. After five failed starts, systemd refuses more for five minutes. Once the mistake is fixed,
+run `sudo systemctl reset-failed glintd` and start it again.
 
 ## 5. Set the lights
 

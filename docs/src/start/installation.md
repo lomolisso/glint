@@ -45,7 +45,8 @@ $ sudo dist/install.sh
 
 This copies both programs to `/usr/bin`, installs the systemd units, creates the group `glint` and
 loads `i2c-dev`. It starts nothing. The daemon runs as root, so no udev rules are needed.
-`sudo dist/install.sh remove` takes everything away again, except your configuration.
+`sudo dist/install.sh remove` takes it away again, except your configuration, the last look and the
+group. To update, build and install again, then run `sudo systemctl restart glintd`.
 
 To set lights without root, join the group `glint`, then log out and in again:
 

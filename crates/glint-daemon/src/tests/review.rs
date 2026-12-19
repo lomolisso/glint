@@ -6,6 +6,7 @@ use std::os::unix::net::UnixListener;
 use std::time::{Duration, Instant};
 
 use glint_client::types::{Look, Screen, State};
+use glint_core::session::Markers;
 
 use super::rig::{CONFIG, Rig};
 use crate::cooling::Cooling;
@@ -170,4 +171,124 @@ fn a_look_is_stored_without_a_state_folder() {
     let scene = &bench.shared.scene;
     scene.set(Look::default(), &bench.shared.board).unwrap();
     assert!(rig.path("state/look.toml").exists());
+}
+
+/// A client could guess the contents of a file from the name of its copy.
+#[test]
+fn names_of_copies_tell_nothing() {
+    let (a, b) = (Rig::new(&[]), Rig::new(&[]));
+    let name = |rig: &Rig| {
+        let bench = rig.bench();
+        let path = rig.path("picture");
+        fs::write(&path, "pin=4711").unwrap();
+        bench
+            .shared
+            .scene
+            .set(picture(&path), &bench.shared.board)
+            .unwrap();
+        let copy = bench.shared.scene.look().screens[0].picture.clone();
+        copy.rsplit('/').next().unwrap().to_string()
+    };
+    assert_ne!(name(&a), name(&b));
+}
+
+fn picture(path: &std::path::Path) -> Look {
+    let screen = Screen {
+        device: "not-there".into(),
+        picture: path.to_string_lossy().into(),
+        brightness: None,
+        rotation: None,
+    };
+    Look {
+        lights: vec![],
+        screens: vec![screen],
+    }
+}
+
+#[test]
+fn files_of_the_kernel_are_refused() {
+    let rig = Rig::new(&[]);
+    let bench = rig.bench();
+    for path in [
+        "/proc/version",
+        "/sys/kernel/uevent_seqnum",
+        "/proc/self/root/proc/version",
+    ] {
+        let error = bench
+            .shared
+            .scene
+            .set(picture(path.as_ref()), &bench.shared.board);
+        assert!(error.unwrap_err().contains("not a regular file"), "{path}");
+    }
+}
+
+/// Needs root, a user namespace is enough: `unshare --map-auto --map-root-user <test> --ignored`.
+#[test]
+#[ignore]
+fn pictures_are_read_with_the_rights_of_the_client() {
+    use std::os::unix::fs::PermissionsExt;
+    assert!(nix::unistd::geteuid().is_root());
+    let rig = Rig::new(&[]);
+    let bench = rig.bench();
+    let mode = |path: &std::path::Path, mode| {
+        fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+    };
+    mode(rig.dir.path(), 0o755);
+    let path = rig.path("picture");
+    fs::write(&path, "x").unwrap();
+    let set = |uid| {
+        let user = crate::look::User { uid, gid: uid };
+        bench
+            .shared
+            .scene
+            .set_for(user, picture(&path), &bench.shared.board)
+    };
+    mode(&path, 0o600);
+    assert!(set(1).unwrap_err().contains("Permission denied"));
+    set(0).unwrap();
+    mode(&path, 0o644);
+    set(1).unwrap();
+    mode(rig.dir.path(), 0o700);
+    assert!(set(1).unwrap_err().contains("Permission denied"));
+}
+
+/// Two hubs with the same serial number, or two without one behind equal paths.
+#[test]
+fn equal_hubs_keep_their_own_nodes() {
+    let mut rig = Rig::new(&[]);
+    rig.plug("toy-hub", "/fake/a");
+    rig.plug("toy-hub", "/fake/b");
+    rig.configure("[devices.toy-hub]\nenabled = true\n[devices.toy-hub-2]\nenabled = true");
+    let mut bench = rig.bench();
+    bench.settle();
+    assert_eq!(bench.state("toy-hub"), State::Running);
+    assert_eq!(bench.state("toy-hub-2"), State::Running);
+    let markers = Markers::new(rig.path("run/active")).unwrap();
+    let node = |n| markers.read(n).unwrap().unwrap().node;
+    assert_ne!(
+        node("toy-hub"),
+        node("toy-hub-2"),
+        "two sessions on one hub, the other has none"
+    );
+}
+
+#[test]
+fn disabled_while_lost_then_enabled() {
+    let mut rig = Rig::new(&["toy-hub"]);
+    let mut bench = rig.bench();
+    bench.settle();
+    rig.unplug("toy-hub");
+    bench.pass(Duration::from_secs(5));
+    rig.configure("[devices.toy-hub]\nenabled = false");
+    bench.shared.reload().unwrap();
+    bench.pass(Duration::from_secs(5));
+    assert_eq!(bench.state("toy-hub"), State::Disabled);
+    rig.configure(super::rig::CONFIG);
+    bench.shared.reload().unwrap();
+    bench.pass(Duration::from_secs(5));
+    let missing = bench.state("toy-hub");
+    rig.plug("toy-hub", "/fake/else");
+    bench.pass(Duration::from_secs(5));
+    assert_eq!(bench.state("toy-hub"), State::Running);
+    assert_eq!(missing, State::Failed, "shown while it is searched for");
 }

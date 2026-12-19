@@ -16,7 +16,8 @@ glint <COMMAND>
 | [`check`](#glint-check) | No | Checks a data file |
 | [`release`](#glint-release) | No, it must be stopped | Returns devices to their own control after a crash |
 
-Commands that need the daemon work for root and members of the group `glint`. They use the socket in
+Commands that need the daemon work for root and members of the group `glint`, except `suspend`,
+`resume` and `reload`, which need root. They use the socket in
 the environment variable `GLINT_SOCKET` if it is set, else `/run/glint/glint.sock`.
 
 A command exits with 0 if it worked. Otherwise it prints what went wrong and what to do next.

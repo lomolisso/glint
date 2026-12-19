@@ -1,6 +1,6 @@
 //! What the threads share, and the parts of the computer, which tests replace.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::io;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -112,6 +112,8 @@ pub struct Shared {
     pub events: Sender<Event>,
     config: Mutex<Arc<Config>>,
     threads: Mutex<Threads>,
+    /// Which device uses which node.
+    nodes: Mutex<BTreeMap<String, PathBuf>>,
     stopping: AtomicBool,
     stopped: (Mutex<()>, Condvar),
 }
@@ -125,6 +127,7 @@ impl Shared {
             events,
             config: Mutex::new(Arc::new(config)),
             threads: Mutex::default(),
+            nodes: Mutex::default(),
             stopping: AtomicBool::new(false),
             stopped: Default::default(),
         }
@@ -148,6 +151,21 @@ impl Shared {
         }
         let _ = self.events.send(Event::Rescan);
         Ok(())
+    }
+
+    /// Picks the node of a device from the places where one like it was found: the one it had, else
+    /// one that no equal device uses. A bus is shared by different devices.
+    pub fn claim(&self, name: &str, found: Vec<Found>) -> Option<Found> {
+        let mut nodes = lock(&self.nodes);
+        let own = |f: &Found| nodes.get(name).is_some_and(|node| node == f.node());
+        let free = |f: &Found| {
+            let mut others = nodes.iter().filter(|(other, _)| *other != name);
+            f.i2c_bus().is_some() || !others.any(|(_, node)| node == f.node())
+        };
+        let pick = found.iter().find(|f| own(f));
+        let pick = pick.or_else(|| found.iter().find(|f| free(f))).cloned()?;
+        nodes.insert(name.into(), pick.node().into());
+        Some(pick)
     }
 
     /// Adds the mailbox of a new device thread.

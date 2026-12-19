@@ -18,6 +18,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::lock;
+use crate::look::User;
 use crate::mailbox::Mode;
 use crate::shared::{Shared, led_count};
 use crate::threads;
@@ -94,8 +95,8 @@ pub fn serve(shared: &Arc<Shared>, listener: &UnixListener) {
                 continue;
             }
         };
-        let user = match getsockopt(&stream, PeerCredentials) {
-            Ok(peer) => peer.uid(),
+        let (user, group) = match getsockopt(&stream, PeerCredentials) {
+            Ok(peer) => (peer.uid(), peer.gid()),
             Err(error) => {
                 tracing::warn!("client not accepted: {error}");
                 continue;
@@ -112,6 +113,10 @@ pub fn serve(shared: &Arc<Shared>, listener: &UnixListener) {
             let peer = Peer {
                 connection,
                 owner: is_owner(user),
+                user: User {
+                    uid: user,
+                    gid: group,
+                },
             };
             if let Err(error) = talk(&shared, peer, stream) {
                 tracing::debug!("client {connection}: {error}");
@@ -130,6 +135,7 @@ pub fn serve(shared: &Arc<Shared>, listener: &UnixListener) {
 struct Peer {
     connection: u64,
     owner: bool,
+    user: User,
 }
 
 /// Answers the calls of one client in order.
@@ -221,7 +227,8 @@ fn answer(shared: &Shared, peer: Peer, call: Call) -> Result<Value, Failure> {
         (INTERFACE, "GetLook") => Ok(json!({ "look": shared.scene.look() })),
         (INTERFACE, "SetLook") => {
             let SetLook { look } = read(call.parameters)?;
-            shared.scene.set(look, &shared.board).map_err(invalid)?;
+            let result = shared.scene.set_for(peer.user, look, &shared.board);
+            result.map_err(invalid)?;
             Ok(nothing)
         }
         (INTERFACE, "SetFrame") => {

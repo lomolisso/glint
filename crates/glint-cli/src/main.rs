@@ -213,10 +213,7 @@ fn run_setup(config: &Path, machine: &setup::Machine) -> Result<()> {
         );
     }
     // Questions go to stderr, so that the result can be redirected.
-    let Some(text) = setup::ask(machine, &mut io::stdin().lock(), &mut io::stderr())? else {
-        eprintln!("\nNo device was chosen, so nothing was written.");
-        return Ok(());
-    };
+    let text = setup::ask(machine, &mut io::stdin().lock(), &mut io::stderr())?;
     match create(config, &text) {
         Ok(()) => eprintln!(
             "\nWrote {}.\nStart glint with `sudo systemctl enable --now glintd`, or run \

@@ -77,12 +77,12 @@ struct Choice<'a> {
     ports: Vec<(&'a str, bool)>,
 }
 
-/// `None` if the user enables no device.
+/// A device that the user refuses is in the text too, because tested ones are used by default.
 pub fn ask(
     machine: &Machine,
     input: &mut impl BufRead,
     output: &mut impl Write,
-) -> io::Result<Option<String>> {
+) -> io::Result<String> {
     let mut ask = |question: &str| -> io::Result<String> {
         write!(output, "{question} ")?;
         output.flush()?;
@@ -122,9 +122,6 @@ pub fn ask(
             ports,
         });
     }
-    if !choices.iter().any(|c| c.enabled) {
-        return Ok(None);
-    }
 
     let mut source = None;
     let sources = sources(machine, &choices);
@@ -147,7 +144,7 @@ pub fn ask(
             }
         };
     }
-    Ok(Some(config(&choices, source)))
+    Ok(config(&choices, source))
 }
 
 fn describe(device: &str, entry: &Entry) -> String {
@@ -245,7 +242,7 @@ mod tests {
     use crate::scan::tests::{adapter, hid};
 
     /// Both hubs and the graphics card, with and without a known processor.
-    fn run(answers: &str, cpu: bool) -> io::Result<(Option<String>, String)> {
+    fn run(answers: &str, cpu: bool) -> io::Result<(String, String)> {
         let catalog = glint_drivers::catalog().unwrap();
         let mut found = vec![hid(0x0c32, 0), hid(0x0c2a, 0)];
         found.extend(cpu.then(|| adapter(1)));
@@ -264,7 +261,6 @@ mod tests {
         let xt = "yes\nf\n\n\n\n\n\n";
         let gpu = "n\n";
         let (config, questions) = run(&format!("{core}{xt}{gpu}7\n1\n"), true).unwrap();
-        let config = config.unwrap();
         let catalog = glint_drivers::catalog().unwrap();
         let parsed = glint_daemon::config::parse(&config, &catalog).unwrap();
         let hub = &parsed.devices["corsair-commander-core"];
@@ -289,12 +285,20 @@ mod tests {
         "#;
         let (config, _) = run("y\nfan\n\n\n\n\n\nn\n1\n", false).unwrap();
         let read = |text: &str| toml::from_str::<toml::Table>(text).unwrap();
-        assert_eq!(read(&config.unwrap()), read(agreed));
+        assert_eq!(read(&config), read(agreed));
     }
 
     #[test]
     fn nothing_is_enabled_by_default() {
-        assert_eq!(run("\n\n", false).unwrap().0, None);
+        let (config, _) = run("\n\n", false).unwrap();
+        let catalog = glint_drivers::catalog().unwrap();
+        let parsed = glint_daemon::config::parse(&config, &catalog).unwrap();
+        let enabled: Vec<_> = parsed.devices.values().map(|d| d.enabled).collect();
+        assert_eq!(
+            enabled,
+            [Some(false); 2],
+            "tested hubs would be used otherwise"
+        );
     }
 
     #[test]

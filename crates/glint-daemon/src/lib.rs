@@ -71,6 +71,10 @@ fn notify(state: NotifyState<'_>) {
 /// Runs until a signal arrives, then releases every device.
 pub fn run() -> Result<()> {
     start_log();
+    if nix::unistd::geteuid().is_root() {
+        // Or pictures would be read with the groups of root, see `look::User`.
+        nix::unistd::setgroups(&[]).context("groups")?;
+    }
     // Before any device is touched, so that no signal ends the process without a release.
     let mut signals = Signals::new([SIGTERM, SIGINT, SIGHUP]).context("signals")?;
     let daemon = Daemon::start(System::real()?)?;

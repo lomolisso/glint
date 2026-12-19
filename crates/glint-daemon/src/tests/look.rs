@@ -201,7 +201,10 @@ fn mistakes_change_nothing() {
         (picture("relative.png"), "absolute"),
         (picture(&rig.dir.path().to_string_lossy()), "regular file"),
         (picture(&pipe.to_string_lossy()), "regular file"),
-        (picture(&rig.path("secret").to_string_lossy()), "pictures"),
+        (
+            picture(&rig.path("secret").to_string_lossy()),
+            "secret: The image format",
+        ),
         (picture("/nonexistent.png"), "No such file"),
     ] {
         let error = scene.set(look, &bench.shared.board).unwrap_err();

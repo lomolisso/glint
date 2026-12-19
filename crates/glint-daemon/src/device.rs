@@ -91,7 +91,10 @@ impl Worker {
         members: Vec<Member>,
         now: Instant,
     ) -> Self {
-        let unit = |member| Unit::new(shared.clone(), markers.clone(), member, now);
+        let unit = |member: Member| {
+            shared.claim(&member.name, vec![member.found.clone()]);
+            Unit::new(shared.clone(), markers.clone(), member, now)
+        };
         Self {
             units: members.into_iter().map(unit).collect(),
             mode: Mode::Run,
@@ -345,10 +348,12 @@ impl Unit {
             Vec::new()
         });
         let detected = system.catalog.detect(found);
-        let Some(same) = detected.into_iter().find(|d| self.member.same(d)) else {
+        let same = detected.into_iter().filter(|d| self.member.same(d));
+        let same = same.map(|d| d.found).collect();
+        let Some(found) = self.shared.claim(&self.member.name, same) else {
             return false;
         };
-        self.member.found = same.found;
+        self.member.found = found;
         self.lost = false;
         true
     }
@@ -483,6 +488,7 @@ impl Unit {
         }
         self.release();
         self.session = None;
+        self.lost = false;
         self.start_attempts = 0;
         self.start_at = Some(now);
     }
