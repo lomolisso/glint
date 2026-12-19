@@ -1,0 +1,15 @@
+---
+source: crates/glint-cli/tests/cli.rs
+expression: "run(&dir, &[\"status\"])"
+---
+exit: 0
+--- stdout ---
+DEVICE  STATE    MODEL
+hub     running  Bad ?[31mname
+
+DEVICE  CHANNEL  ROLE  SPEED  RPM
+hub     pump     pump  80%    2400
+
+DEVICE  SENSOR   TEMPERATURE
+hub     coolant  31.2 C
+--- stderr ---

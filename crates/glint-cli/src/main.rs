@@ -1,7 +1,22 @@
-use std::path::PathBuf;
+mod look;
+mod scan;
+mod setup;
+mod status;
+mod table;
 
-use anyhow::{Context, Result, bail};
-use clap::{Parser, Subcommand};
+use std::fs;
+use std::io::{self, IsTerminal, Write};
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result, anyhow, bail, ensure};
+use clap::{Args, Parser, Subcommand};
+use glint_client::Client;
+use glint_core::data::Catalog;
+use glint_core::discovery::discover;
+use tracing_subscriber::EnvFilter;
+
+const CONFIG: &str = "/etc/glint/config.toml";
+const LOCAL_DEVICES: &str = "/etc/glint/devices";
 
 #[derive(Parser)]
 #[command(
@@ -9,35 +24,241 @@ use clap::{Parser, Subcommand};
     version,
     about = "Controls lights, fans, pumps and screens"
 )]
-struct Args {
+struct Cli {
     #[command(subcommand)]
     command: Command,
 }
 
 #[derive(Subcommand)]
 enum Command {
-    /// List devices and whether glint supports them
-    Scan,
+    /// List devices and whether glint supports them. Sends them nothing
+    Scan {
+        /// Show graphics card and display adapters without a data file too
+        #[arg(long)]
+        all: bool,
+        #[command(flatten)]
+        system: System,
+    },
+    /// Show devices, speeds, temperatures and alarms
+    Status {
+        /// Repeat once per second
+        #[arg(long)]
+        watch: bool,
+        /// Print JSON, with --watch one line per second
+        #[arg(long)]
+        json: bool,
+    },
+    /// Show or set what lights and screens do
+    Look {
+        #[command(subcommand)]
+        command: LookCommand,
+    },
+    /// Show one color on every LED
+    Color {
+        /// Such as 8c1625. With a leading `#` it needs quotes
+        #[arg(value_name = "RRGGBB", value_parser = look::color)]
+        color: String,
+    },
+    /// Ask which devices to use and write a first configuration
+    Setup {
+        /// The file to write. An existing one is never changed
+        #[arg(long, value_name = "FILE", default_value = CONFIG)]
+        config: PathBuf,
+        #[command(flatten)]
+        system: System,
+    },
     /// Check a device data file
     Check { file: PathBuf },
+    /// Give all devices back to their own control, until `resume`
+    Suspend,
+    /// Take control again
+    Resume,
+    /// Make the daemon read its configuration again
+    Reload,
     /// Return devices to their own control after a crash
     Release,
 }
 
+#[derive(Subcommand)]
+enum LookCommand {
+    /// Print the current look, as a look file
+    Show,
+    /// Set the look from a file
+    Apply { file: PathBuf },
+}
+
+#[derive(Args)]
+struct System {
+    /// A copy of sysfs, for tests
+    #[arg(long, hide = true, default_value = "/sys")]
+    sysfs: PathBuf,
+}
+
 fn main() -> Result<()> {
-    match Args::parse().command {
-        Command::Scan => bail!("scan is not implemented yet"),
+    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("warn"));
+    tracing_subscriber::fmt()
+        .with_env_filter(filter)
+        .with_writer(io::stderr)
+        .without_time()
+        .init();
+    match run(Cli::parse().command) {
+        // The reader has seen enough, as in `glint scan | head`.
+        Err(e) if is_broken_pipe(&e) => Ok(()),
+        result => result,
+    }
+}
+
+fn is_broken_pipe(error: &anyhow::Error) -> bool {
+    error
+        .downcast_ref::<io::Error>()
+        .is_some_and(|e| e.kind() == io::ErrorKind::BrokenPipe)
+}
+
+fn run(command: Command) -> Result<()> {
+    match command {
+        Command::Scan { all, system } => {
+            let catalog = catalog()?;
+            let devices = catalog.detect(discover(&system.sysfs)?);
+            print(&scan::text(&devices, all))
+        }
+        Command::Status { watch, json } => show_status(watch, json),
+        Command::Look { command } => match command {
+            LookCommand::Show => print(&toml::to_string(&Client::connect()?.look()?)?),
+            LookCommand::Apply { file } => {
+                let look = look::read(&file)?;
+                Ok(Client::connect()?.set_look(&look)?)
+            }
+        },
+        Command::Color { color } => {
+            let mut client = Client::connect()?;
+            let look = look::one_color(client.look()?, &client.devices()?, color)?;
+            Ok(client.set_look(&look)?)
+        }
+        Command::Setup { config, system } => {
+            let catalog = catalog()?;
+            let devices = catalog.detect(discover(&system.sysfs)?);
+            run_setup(&config, &setup::Machine::new(&devices, &system.sysfs))
+        }
         Command::Check { file } => check(&file),
+        Command::Suspend => {
+            Client::connect()?.release()?;
+            print("All devices control themselves now. `glint resume` takes control again.\n")
+        }
+        Command::Resume => {
+            Client::connect()?.resume()?;
+            print("glint controls the devices again. `glint status` shows them.\n")
+        }
+        Command::Reload => {
+            Client::connect()?.reload()?;
+            print("The configuration is in use. `glint status` shows the result.\n")
+        }
         Command::Release => glint_daemon::release(),
     }
 }
 
-fn check(file: &std::path::Path) -> Result<()> {
-    let text =
-        std::fs::read_to_string(file).with_context(|| format!("cannot read {}", file.display()))?;
-    match glint_core::data::lint(&text, glint_drivers::DRIVERS) {
-        Ok((info, _)) => println!("{}: good, describes {}", file.display(), info.name),
-        Err(message) => bail!("{}: {message}", file.display()),
+/// Shipped and local data files, the same as in the daemon.
+fn catalog() -> Result<Catalog> {
+    let mut catalog = glint_drivers::catalog().map_err(|errors| {
+        let lines: Vec<_> = errors.iter().map(ToString::to_string).collect();
+        anyhow!("broken data files in this build:\n{}", lines.join("\n"))
+    })?;
+    for error in catalog.add_local(Path::new(LOCAL_DEVICES), 0) {
+        eprintln!("Ignored {LOCAL_DEVICES}/{error}");
+    }
+    Ok(catalog)
+}
+
+fn show_status(watch: bool, json: bool) -> Result<()> {
+    let mut client = Client::connect()?;
+    if !watch {
+        let devices = client.devices()?;
+        return if json {
+            print(&(serde_json::to_string_pretty(&devices)? + "\n"))
+        } else {
+            print(&status::text(&devices))
+        };
+    }
+    let clear = !json && io::stdout().is_terminal();
+    for devices in client.watch()? {
+        let devices = devices?;
+        if clear {
+            io::stdout().write_all(b"\x1b[H\x1b[2J")?;
+        }
+        if json {
+            print(&(serde_json::to_string(&devices)? + "\n"))?;
+        } else {
+            print(&status::text(&devices))?;
+        }
     }
     Ok(())
+}
+
+fn run_setup(config: &Path, machine: &setup::Machine) -> Result<()> {
+    ensure!(
+        !machine.is_empty(),
+        "no device here has a data file. `glint scan` lists them all."
+    );
+    if config.exists() {
+        eprintln!(
+            "{} exists and will not be changed. The new one is printed at the end.",
+            config.display()
+        );
+    }
+    // Questions go to stderr, so that the result can be redirected.
+    let Some(text) = setup::ask(machine, &mut io::stdin().lock(), &mut io::stderr())? else {
+        eprintln!("\nNo device was chosen, so nothing was written.");
+        return Ok(());
+    };
+    match create(config, &text) {
+        Ok(()) => eprintln!(
+            "\nWrote {}. Start glint with `sudo systemctl enable --now glintd`.",
+            config.display()
+        ),
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
+            eprintln!();
+            print(&text)?;
+            eprintln!(
+                "\nCopy what you need to {}, then run `glint reload`.",
+                config.display()
+            );
+        }
+        Err(e) => {
+            eprintln!();
+            print(&text)?;
+            bail!(
+                "cannot write {}: {e}\nSave the text above there as root, or run `sudo glint setup`.",
+                config.display()
+            );
+        }
+    }
+    Ok(())
+}
+
+/// Fails if the file exists, also if it appeared a moment ago.
+fn create(path: &Path, text: &str) -> io::Result<()> {
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    fs::File::create_new(path)?.write_all(text.as_bytes())
+}
+
+/// Names come from devices, so nothing in them may control the terminal.
+fn print(text: &str) -> Result<()> {
+    let safe = text.replace(|c: char| c.is_control() && c != '\n', "?");
+    let mut out = io::stdout().lock();
+    out.write_all(safe.as_bytes())?;
+    Ok(out.flush()?)
+}
+
+fn check(file: &Path) -> Result<()> {
+    let text =
+        fs::read_to_string(file).with_context(|| format!("cannot read {}", file.display()))?;
+    match glint_core::data::lint(&text, glint_drivers::DRIVERS) {
+        Ok((info, _)) => print(&format!(
+            "{}: good, describes {}\n",
+            file.display(),
+            info.name
+        )),
+        Err(message) => bail!("{}: {message}", file.display()),
+    }
 }

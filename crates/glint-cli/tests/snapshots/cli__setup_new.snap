@@ -1,0 +1,13 @@
+---
+source: crates/glint-cli/tests/cli.rs
+expression: setup()
+---
+exit: 0
+--- stdout ---
+--- stderr ---
+
+Corsair LCD cap for Elite Capellix coolers
+  Name: corsair-elite-lcd-cap, data file: unverified
+  When glint stops, it controls itself again.
+Let glint control it? [y/N] 
+Wrote etc/config.toml. Start glint with `sudo systemctl enable --now glintd`.

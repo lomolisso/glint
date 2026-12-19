@@ -1,0 +1,19 @@
+---
+source: crates/glint-cli/tests/cli.rs
+expression: "run(&dir, &[\"look\", \"show\"])"
+---
+exit: 0
+--- stdout ---
+[[lights]]
+effect = "rainbow"
+colors = []
+stops = []
+
+[[lights.order]]
+device = "hub"
+zone = "pump"
+
+[[screens]]
+device = "cap"
+picture = "/a/b.png"
+--- stderr ---

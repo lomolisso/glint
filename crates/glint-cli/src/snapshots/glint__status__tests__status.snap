@@ -1,0 +1,22 @@
+---
+source: crates/glint-cli/src/status.rs
+expression: text(&devices)
+---
+DEVICE        STATE     MODEL
+hub           running   Model of hub
+memory-slot0  disabled  Model of memory-slot0
+
+DEVICE  CHANNEL  ROLE   SPEED  RPM
+hub     pump     pump   80%    2400
+hub     fan 1    fan    35%    900
+hub     fan 2    pump?  100%   -
+
+DEVICE  SENSOR   TEMPERATURE
+hub     coolant  31.2 C
+hub     probe 1  -
+
+pump?: counts as a pump until /etc/glint/config.toml says what is connected.
+
+Disabled devices get no data. Enable them in /etc/glint/config.toml, then run `glint reload`.
+
+Devices without a data file: 1. `glint scan` lists them.

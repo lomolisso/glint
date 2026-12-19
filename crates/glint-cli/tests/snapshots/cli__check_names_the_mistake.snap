@@ -1,0 +1,8 @@
+---
+source: crates/glint-cli/tests/cli.rs
+expression: "run(&dir, &[\"check\", \"x.toml\"])"
+---
+exit: 1
+--- stdout ---
+--- stderr ---
+Error: x.toml: `schema` is 2, this glint reads 1

@@ -1,0 +1,9 @@
+---
+source: crates/glint-cli/tests/cli.rs
+expression: "run(&dir, &[\"status\"])"
+---
+exit: 1
+--- stdout ---
+--- stderr ---
+Error: the glint daemon is not running: nothing listens on <dir>/glint.sock
+Start it with `sudo systemctl start glintd`. If it stops again, `journalctl -u glintd` says why.

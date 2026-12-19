@@ -1,0 +1,13 @@
+---
+source: crates/glint-cli/src/status.rs
+expression: "text(&[hub, lights])"
+---
+ALARM: `pump` of hub does not turn and is held at 100 percent. Check its cable.
+ERROR: lights: gave up after 6 failed writes
+
+DEVICE  STATE    MODEL
+hub     running  Model of hub
+lights  failed   Model of lights
+
+DEVICE  CHANNEL  ROLE  SPEED  RPM
+hub     pump     pump  100%   0

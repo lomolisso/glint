@@ -1,0 +1,31 @@
+---
+source: crates/glint-cli/src/setup.rs
+expression: config
+---
+# Written by `glint setup`. After a change, run `glint reload`.
+# A channel without a cooling policy runs at 100 percent. For a constant speed, use `fixed = 80`.
+
+[devices.corsair-commander-core]
+enabled = true
+
+[devices.corsair-commander-core.roles]
+"fan 1" = "fan"
+"fan 2" = "pump"
+
+[devices.corsair-commander-core.cooling."fan 1"]
+curve = { curve = [[25, 30], [35, 60], [40, 100]], sources = [{ device = { device = "corsair-commander-core", sensor = 0 } }] }
+
+[devices.corsair-commander-core-xt]
+enabled = true
+
+[devices.corsair-commander-core-xt.roles]
+"fan 1" = "fan"
+
+[devices.corsair-commander-core-xt.cooling."fan 1"]
+curve = { curve = [[25, 30], [35, 60], [40, 100]], sources = [{ device = { device = "corsair-commander-core", sensor = 0 } }] }
+
+[devices.gigabyte-aorus-rtx-4090-master-lcd]
+enabled = false
+
+[devices.gigabyte-aorus-rtx-4090-master]
+enabled = false

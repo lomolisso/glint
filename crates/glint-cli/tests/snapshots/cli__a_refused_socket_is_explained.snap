@@ -1,0 +1,9 @@
+---
+source: crates/glint-cli/tests/cli.rs
+expression: "run(&dir, &[\"status\"])"
+---
+exit: 1
+--- stdout ---
+--- stderr ---
+Error: no access to <dir>/glint.sock
+Join the group `glint` with `sudo usermod -aG glint $USER`, then log out and in again.
