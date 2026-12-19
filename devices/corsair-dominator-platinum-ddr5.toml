@@ -3,7 +3,8 @@ id = "corsair-dominator-platinum-ddr5"
 name = "Corsair Dominator Platinum RGB DDR5"
 type = "memory"
 protocol = "corsair-ddr5"
-verification = "unverified"
+verification = "hardware"
+evidence = ["recordings/corsair-dominator-platinum-ddr5.rec"]
 sources = [
     "OpenRGB b387c49 CorsairDRAMDevices.cpp",
     "OpenLinkHub 08da914 src/devices/memory/memory.go",
@@ -15,6 +16,6 @@ base-address = 0x18
 
 [protocol-params]
 leds = 12
-# OpenRGB reverses the order, OpenLinkHub does not. Not checked on hardware.
+# LED 0 is at the top, as in OpenRGB. LEDs 5 and 6 light the logo. Seen on hardware.
 reversed = true
 product-ids = [0x0600, 0x0601]

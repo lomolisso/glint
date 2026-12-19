@@ -44,7 +44,7 @@ If one of them does what you need, use it. glint supports few devices.
 | Exit | Does not read the reply | Reply checked | A lost command would leave the hub in software mode |
 | Crash | Nothing is sent | `glint release` gives the device back | The device should not stay at its last speed |
 | Last packet of a picture | No final flag if the size is a multiple of 1016 | Always flagged | The screen needs the flag to show the picture, as OpenLinkHub's own code notes |
-| LED order of DDR5 | First LED first | Reversed, as in OpenRGB | The two disagree. Not yet checked on hardware |
+| LED order of DDR5 | First LED first | Reversed, as in OpenRGB | The two disagree. Seen on hardware: LED 0 is at the top then |
 
 ### Compared with OpenRGB
 

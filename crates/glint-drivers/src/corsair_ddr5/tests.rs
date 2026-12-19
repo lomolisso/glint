@@ -1,7 +1,7 @@
 use std::time::{Duration, Instant};
 
 use glint_core::device::Lighting;
-use glint_core::recording::{Kind, Transfer, unhex};
+use glint_core::recording::{Kind, Operation, Recording, Transfer, unhex};
 use glint_core::testing::Fake;
 use glint_core::testing::suite::{Fixture, Mark};
 use glint_core::{Device, DeviceError, Rgb, TransportError};
@@ -11,6 +11,7 @@ use super::wire::{self, Access};
 use super::{BLOCK_PAUSE, Bus, ID_PAUSE, Module, REFRESH};
 
 const FILE: &str = include_str!("../../../../devices/corsair-dominator-platinum-ddr5.toml");
+const RECORDING: &str = include_str!("../../../../recordings/corsair-dominator-platinum-ddr5.rec");
 const LEDS: usize = 12;
 
 /// iCUE traffic with a Dominator Platinum DDR5 module, from OpenRGB issue #3994.
@@ -188,6 +189,43 @@ fn a_real_information_block_is_accepted() {
     expected.extend([(Kind::ReadByte, 0x40); 32]);
     expected.push((Kind::ReadByte, 0x42));
     assert_eq!(sent, expected);
+}
+
+/// The frames that a person saw on the module, so a change of the order is noticed.
+#[test]
+fn the_recording_is_repeated() {
+    let recording: Recording = RECORDING.parse().unwrap();
+    let transfers = |op: &Operation| op.transfers().cloned().collect::<Vec<_>>();
+    let identify = transfers(recording.named("identify").next().unwrap());
+    let mut answers = identify.clone().into_iter();
+    let fake = Fake::model(move |t| {
+        let next = answers.next().filter(|_| t.kind != Kind::WriteBlock)?;
+        (t.kind == Kind::ReadByte).then(|| vec![next.data[1]])
+    });
+    let mut module = start(&fake, FILE);
+    let sent = |t: &Transfer| (t.kind, t.data[0]);
+    let log: Vec<_> = fake.log().iter().map(sent).collect();
+    assert_eq!(log, identify.iter().map(sent).collect::<Vec<_>>());
+
+    let (red, blue) = (Rgb::new(255, 0, 0), Rgb::new(0, 0, 255));
+    let first_red = |count| {
+        let mut leds = vec![blue; LEDS];
+        leds[..count].fill(red);
+        leds
+    };
+    let shown = [solid(255, 0, 0), solid(0, 255, 0), solid(0, 0, 255)];
+    let shown: Vec<_> = shown
+        .into_iter()
+        .chain([2, 4, 6, 8].map(first_red))
+        .collect();
+    let frames: Vec<_> = recording.named("frame").map(transfers).collect();
+    assert_eq!(frames.len(), shown.len());
+    for (leds, frame) in shown.iter().zip(frames) {
+        let before = blocks(&fake).len();
+        module.set_leds(leds).unwrap();
+        let expected: Vec<_> = frame.into_iter().map(|t| t.data).collect();
+        assert_eq!(blocks(&fake)[before..], expected);
+    }
 }
 
 /// The module must be refused, and no color sent even if the caller goes on.

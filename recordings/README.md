@@ -1,6 +1,6 @@
 # Recordings
 
-Traffic between a reference program and real devices, cut into named operations. Tests compare the
+Traffic between a program and real devices, cut into named operations. Tests compare the
 bytes glint sends with these files. The format is described in [the architecture](../docs/src/architecture.md#recordings).
 
 | File | Contents |
@@ -8,6 +8,7 @@ bytes glint sends with these files. The format is described in [the architecture
 | `corsair-commander-core.rec` | Start, colors, effects, speeds at 50, 75 and 100 percent, release |
 | `corsair-commander-core-xt.rec` | The same on the Commander Core XT |
 | `corsair-elite-lcd-cap.rec` | Backlight, one picture, rotation, release |
+| `corsair-dominator-platinum-ddr5.rec` | Identification and frames sent by glint itself, with what a person saw |
 
 - A note such as ``after `static 255,0,0` `` names the last request the program had finished.
 - The `release` operations of the hubs end without a reply, because OpenLinkHub does not read it.

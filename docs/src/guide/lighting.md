@@ -25,7 +25,8 @@ Each device reports its LEDs as zones, such as a pump ring, one fan or one mothe
 
 | Device | Control |
 |---|---|
-| Corsair hubs, Corsair memory | Every LED |
+| Corsair hubs | Every LED |
+| Corsair Dominator memory | Every LED: five above the logo, two in it, five below |
 | MSI motherboard | Every LED on the addressable headers |
 | Gigabyte graphics card | One color for the whole card |
 

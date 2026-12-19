@@ -4,8 +4,8 @@ glint controls the lights, fans, pumps and screens in a PC from Linux, without v
 daemon owns the devices, and a command line, themes and scripts talk to it.
 
 > [!IMPORTANT]
-> glint is in early development. Only the Corsair hubs and the Corsair cooler screen
-> have run on real hardware so far. See [Project status](#project-status).
+> glint is in early development. Only the Corsair parts have run on real hardware so
+> far. See [Project status](#project-status).
 
 <div class="cards">
 <a href="start/installation.html"><strong>Installation</strong>Build glint from source.</a>
@@ -33,7 +33,8 @@ daemon owns the devices, and a command line, themes and scripts talk to it.
 | Shared core: limits, sessions, recordings, test suite | Works, tested without hardware |
 | Corsair hubs and cooler screen: speeds, colors, effects, pictures, crash recovery | Work, tested on hardware |
 | Daemon, API, command line | Work, tested on hardware |
-| Drivers for memory, motherboard and graphics card | Exist, tested without hardware |
+| Corsair memory: colors | Works, tested on hardware |
+| Drivers for motherboard and graphics card | Exist, tested without hardware |
 | Values on the AORUS panel | Planned, the driver exists |
 | REST API, interactive editor, terminal preview | Planned, after the first release |
 

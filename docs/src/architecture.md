@@ -111,7 +111,7 @@ released, that bad replies cause no panic, and that the safety rules above hold.
 
 ## Recordings
 
-A recording is a text file with the traffic between a reference program and a device:
+A recording is a text file with the traffic between a program, mostly a reference one, and a device:
 
 ```text
 # OpenLinkHub 0.9.7 driving a Commander Core, firmware 2.0.19

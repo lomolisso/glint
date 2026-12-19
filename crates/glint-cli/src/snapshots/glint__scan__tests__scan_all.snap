@@ -6,7 +6,7 @@ DEVICE                                 MODEL                                    
 corsair-commander-core                 Corsair iCUE Commander Core                           shipped    hardware      command
 gigabyte-aorus-rtx-4090-master-lcd     Gigabyte AORUS GeForce RTX 4090 MASTER LCD Edge View  shipped    unverified    none
 gigabyte-aorus-rtx-4090-master         Gigabyte AORUS GeForce RTX 4090 MASTER lights         shipped    unverified    none
-corsair-dominator-platinum-ddr5-slot0  Corsair Dominator Platinum RGB DDR5                   shipped    unverified    none
+corsair-dominator-platinum-ddr5-slot0  Corsair Dominator Platinum RGB DDR5                   shipped    hardware      none
 unknown                                1b1c:0c32 Some name, interface 1                      none       -             -
 unknown-2                              10de:2684 NVIDIA i2c adapter 2 at 1:00.0              none       -             -
 unknown-3                              10de:2684 NVIDIA i2c adapter 3 at 1:00.0              none       -             -

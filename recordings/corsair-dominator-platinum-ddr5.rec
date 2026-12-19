@@ -1,0 +1,61 @@
+# glint driving a Dominator Platinum DDR5 module, firmware 1.5.9
+# Bytes 12, 13 and 20 to 24 of the information differ between modules. They are masked, and the checksum fits again.
+@ identify | start
+0.000000 read-byte 2 43 1b
+0.000583 read-byte 2 44 04
+0.000591 write-byte 2 61
+0.000971 write-byte 2 21
+0.001926 read-byte 2 40 1c
+0.002499 read-byte 2 40 1b
+0.003014 read-byte 2 40 01
+0.003519 read-byte 2 40 06
+0.004024 read-byte 2 40
+0.004530 read-byte 2 40 01
+0.005036 read-byte 2 40 04
+0.005542 read-byte 2 40
+0.006048 read-byte 2 40 05
+0.006555 read-byte 2 40 01
+0.007061 read-byte 2 40 09
+0.007568 read-byte 2 40
+0.008075 read-byte 2 40
+0.008613 read-byte 2 40
+0.009123 read-byte 2 40 02
+0.009628 read-byte 2 40 11
+0.010136 read-byte 2 40 e7
+0.010641 read-byte 2 40 20
+0.011151 read-byte 2 40 ac
+0.011657 read-byte 2 40 af
+0.012168 read-byte 2 40
+0.012674 read-byte 2 40
+0.013183 read-byte 2 40
+0.013688 read-byte 2 40
+0.014197 read-byte 2 40
+0.014702 read-byte 2 40 1b
+0.015214 read-byte 2 40
+0.015724 read-byte 2 40 f5
+0.016233 read-byte 2 40 04
+0.016740 read-byte 2 40
+0.017250 read-byte 2 40 ff
+0.017758 read-byte 2 40
+0.018265 read-byte 2 42 a9
+@ frame | all LEDs red
+0.000000 write-block 33 31 0c ff 00 00 ff 00 00 ff 00 00 ff 00 00 ff 00 00 ff 00 00 ff 00 00 ff 00 00 ff 00 00 ff 00 00 ff
+0.004724 write-block 7 32 00 00 ff 00 00 09
+@ frame | all LEDs green
+8.339496 write-block 33 31 0c 00 ff 00 00 ff 00 00 ff 00 00 ff 00 00 ff 00 00 ff 00 00 ff 00 00 ff 00 00 ff 00 00 ff
+8.344310 write-block 7 32 ff 00 00 ff 00 fc
+@ frame | all LEDs blue
+16.673791 write-block 33 31 0c 00 00 ff 00 00 ff 00 00 ff 00 00 ff 00 00 ff 00 00 ff 00 00 ff 00 00 ff 00 00 ff 00 00 ff
+16.678653 write-block 7 32 00 ff 00 00 ff db
+@ frame | the first 2 LEDs red, the rest blue. Seen: red at the top
+0.000000 write-block 33 31 0c 00 00 ff 00 00 ff 00 00 ff 00 00 ff 00 00 ff 00 00 ff 00 00 ff 00 00 ff 00 00 ff 00 00 ff ff
+0.004859 write-block 7 32 00 00 ff 00 00 7d
+@ frame | the first 4 LEDs red, the rest blue. Seen: red at the top
+0.007216 write-block 33 31 0c 00 00 ff 00 00 ff 00 00 ff 00 00 ff 00 00 ff 00 00 ff 00 00 ff 00 00 ff ff 00 00 ff 00 00 ff
+0.012001 write-block 7 32 00 00 ff 00 00 5c
+@ frame | the first 6 LEDs red, the rest blue. Seen: red at the top
+0.014305 write-block 33 31 0c 00 00 ff 00 00 ff 00 00 ff 00 00 ff 00 00 ff 00 00 ff ff 00 00 ff 00 00 ff 00 00 ff 00 00 ff
+0.019898 write-block 7 32 00 00 ff 00 00 4e
+@ frame | the first 8 LEDs red, the rest blue. Seen: red at the top
+0.022038 write-block 33 31 0c 00 00 ff 00 00 ff 00 00 ff 00 00 ff ff 00 00 ff 00 00 ff 00 00 ff 00 00 ff 00 00 ff 00 00 ff
+0.026659 write-block 7 32 00 00 ff 00 00 82

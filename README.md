@@ -9,9 +9,9 @@ glint aims to be one small, safe tool for every brand:
 - Images and animations on cooler and GPU screens.
 - A hardware scan, a CLI, and a system-level API for themes and scripts.
 
-**Status: early development.** The daemon, the command line and six drivers exist. The Corsair
-hubs and the Corsair cooler screen work on real hardware, the others are only tested with simulated
-devices. The [documentation](docs/src/index.md) starts with how to build it, and the
+**Status: early development.** The daemon, the command line and six drivers exist. The
+Corsair hubs, cooler screen and memory work on real hardware, the others are only tested with
+simulated devices. The [documentation](docs/src/index.md) starts with how to build it, and the
 [architecture](docs/src/architecture.md) explains how it fits together.
 
 ## Adding your hardware
