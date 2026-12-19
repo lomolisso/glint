@@ -2,6 +2,7 @@
 //!
 //! - [`device`] owns the devices. Everything that is sent to them passes through it.
 //! - [`cooling`] and [`lights`] compute what to send and post it to a [`mailbox`].
+//! - [`panels`] does the same for the live values of a graphics card.
 //! - [`board`] holds what is known about the devices, [`look`] what should be seen.
 //! - [`server`] answers clients, [`daemon`] starts, watches and stops the rest.
 //! - [`release`](mod@release) cleans up after a crash.
@@ -24,6 +25,7 @@ pub mod lights;
 pub mod look;
 pub mod mailbox;
 pub mod owner;
+pub mod panels;
 pub mod release;
 pub mod server;
 pub mod shared;

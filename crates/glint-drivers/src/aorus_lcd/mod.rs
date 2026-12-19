@@ -122,6 +122,10 @@ impl Device for EdgeView {
 }
 
 impl Panel for EdgeView {
+    fn layouts(&self) -> &'static [u8] {
+        &wire::BUILT_IN
+    }
+
     fn configure(&mut self, settings: &PanelSettings) -> Result<(), DeviceError> {
         let &PanelSettings {
             on,

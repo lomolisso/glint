@@ -4,6 +4,8 @@ expression: "run(&dir, &[\"look\", \"show\"])"
 ---
 exit: 0
 --- stdout ---
+panels = []
+
 [[lights]]
 effect = "rainbow"
 colors = []

@@ -213,6 +213,8 @@ pub struct PanelSettings {
 
 /// A screen that can only show built-in layouts without writing flash.
 pub trait Panel {
+    /// Numbers of the built-in layouts.
+    fn layouts(&self) -> &'static [u8];
     fn configure(&mut self, settings: &PanelSettings) -> Result<()>;
     fn show_stats(&mut self, stats: &PanelStats) -> Result<()>;
 }

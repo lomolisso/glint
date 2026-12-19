@@ -11,8 +11,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Instant;
 
-use glint_client::types::{Light, Look, Screen};
-use glint_core::device::{ScreenSettings, Zone};
+use glint_client::types::{Light, Look, Panel, Screen};
+use glint_core::device::{PanelSettings, ScreenSettings, Zone};
 use glint_core::{Rgb, TempKind};
 use glint_effects::effect::{Effect, EffectConfig, Stop};
 use glint_effects::layout::{Layout, Segment};
@@ -27,6 +27,20 @@ use crate::lock;
 const MAX_PICTURE: u64 = 64 << 20;
 const MAX_SCREENS: usize = 16;
 const MAX_LIGHTS: usize = 256;
+
+/// Values of a panel, in the order of [`PanelSettings::shown`].
+const VALUES: [&str; 8] = [
+    "temperature",
+    "core-clock",
+    "core-load",
+    "fan-speed",
+    "memory-clock",
+    "memory-load",
+    FRAME_RATE,
+    "power",
+];
+/// Only the running game knows it, so it would always be 0.
+const FRAME_RATE: &str = "frame-rate";
 
 /// Where the temperature of an effect comes from.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -65,6 +79,8 @@ pub struct Show {
     pub start: Instant,
     pub lamps: Vec<Lamp>,
     pub projections: Vec<Projection>,
+    /// By device.
+    pub panels: Vec<(String, PanelSettings)>,
 }
 
 /// Colors from a client for one device, with the number of its connection.
@@ -204,9 +220,10 @@ fn prepare(look: Look, board: &Board) -> Result<Show, String> {
 
 /// Checks a look against the devices that run now. Missing ones are skipped.
 fn check(look: Look, board: &Board) -> Result<Show, String> {
-    if look.lights.len() > MAX_LIGHTS || look.screens.len() > MAX_SCREENS {
+    let screens = look.screens.len().max(look.panels.len());
+    if look.lights.len() > MAX_LIGHTS || screens > MAX_SCREENS {
         return Err(format!(
-            "a look has at most {MAX_LIGHTS} lights and {MAX_SCREENS} screens"
+            "a look has at most {MAX_LIGHTS} lights, {MAX_SCREENS} screens and {MAX_SCREENS} panels"
         ));
     }
     let running: BTreeMap<String, Status> = board
@@ -246,11 +263,32 @@ fn check(look: Look, board: &Board) -> Result<Show, String> {
         }
         projections.push(projection);
     }
+
+    let mut panels = Vec::new();
+    for panel in &look.panels {
+        let device = &panel.device;
+        if !seen.insert(device) {
+            return Err(format!("`{device}` is in the look twice"));
+        }
+        let settings = panel_settings(panel)?;
+        if let Some(status) = running.get(device) {
+            let info = status.panel.as_ref();
+            let info = info.ok_or_else(|| format!("`{device}` has no panel for live values"))?;
+            if !info.layouts.contains(&settings.layout) {
+                return Err(format!(
+                    "`{device}` has no layout {}, use one of {:?}",
+                    settings.layout, info.layouts
+                ));
+            }
+        }
+        panels.push((device.clone(), settings));
+    }
     Ok(Show {
         start: Instant::now(),
         look,
         lamps,
         projections,
+        panels,
     })
 }
 
@@ -319,6 +357,31 @@ fn projection(screen: &Screen) -> Result<Projection, String> {
             rotation,
         },
         clip: None,
+    })
+}
+
+fn panel_settings(panel: &Panel) -> Result<PanelSettings, String> {
+    let shown = match &panel.values {
+        None => VALUES.map(|name| name != FRAME_RATE),
+        Some(values) => {
+            if values.iter().any(|v| v == FRAME_RATE) {
+                return Err("glint cannot read the frame rate".into());
+            }
+            if let Some(wrong) = values.iter().find(|v| !VALUES.contains(&v.as_str())) {
+                return Err(format!("`{wrong}` is not a value of a panel"));
+            }
+            VALUES.map(|name| values.iter().any(|v| v == name))
+        }
+    };
+    let interval = panel.interval.unwrap_or(5);
+    if interval == 0 {
+        return Err("the interval of a panel must be at least 1 second".into());
+    }
+    Ok(PanelSettings {
+        on: panel.on.unwrap_or(true),
+        layout: panel.layout.unwrap_or(1),
+        shown,
+        interval,
     })
 }
 

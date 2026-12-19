@@ -35,7 +35,7 @@ daemon owns the devices, and a command line, themes and scripts talk to it.
 | Daemon, API, command line | Work, tested on hardware |
 | Corsair memory: colors | Works, tested on hardware |
 | Drivers for motherboard and graphics card | Exist, tested without hardware |
-| Values on the AORUS panel | Planned, the driver exists |
+| Values on the AORUS panel | Exist, tested without hardware |
 | REST API, interactive editor, terminal preview | Planned, after the first release |
 
 [Supported hardware](hardware.md) shows which data files were tested on hardware.

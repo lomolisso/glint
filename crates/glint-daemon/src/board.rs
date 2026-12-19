@@ -32,6 +32,14 @@ impl SensorReading {
     }
 }
 
+/// A panel that draws live values by itself.
+#[derive(Debug, Clone)]
+pub struct PanelInfo {
+    pub layouts: &'static [u8],
+    /// PCI address of its graphics card.
+    pub card: Option<String>,
+}
+
 #[derive(Clone)]
 pub struct Status {
     /// As the API reports it.
@@ -40,6 +48,7 @@ pub struct Status {
     pub session: u64,
     pub channels: Vec<CoolingChannel>,
     pub readings: Vec<SensorReading>,
+    pub panel: Option<PanelInfo>,
     /// `None` for a device that no thread owns.
     pub mailbox: Option<Arc<Mailbox>>,
 }
@@ -85,6 +94,7 @@ impl Status {
             session: 0,
             channels: Vec::new(),
             readings: Vec::new(),
+            panel: None,
             mailbox,
         }
     }

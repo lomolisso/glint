@@ -205,10 +205,14 @@ impl Lights {
             .collect()
     }
 
-    /// One frame for every running device with LEDs. LEDs without a light are off.
+    /// One frame for every running device with LEDs. LEDs without a light are off. A device with a
+    /// risk gets nothing unless the look names it.
     fn render(&mut self, time: Duration) -> BTreeMap<String, Vec<Rgb>> {
         let dark = |s: &Status| vec![Rgb::BLACK; led_count(&s.device.zones)];
+        let orders = self.lamps.iter().flat_map(|l| &l.lamp.order);
+        let named = |name: &String| orders.clone().any(|s| s.device == *name);
         let lit = self.devices.iter();
+        let lit = lit.filter(|(name, status)| status.device.risk.is_none() || named(name));
         let mut frames: BTreeMap<_, _> = lit
             .map(|(name, status)| (name.clone(), dark(status)))
             .collect();

@@ -462,6 +462,7 @@ dependencies = [
  "glint-drivers",
  "glint-effects",
  "nix 0.32.0",
+ "nvml-wrapper",
  "sd-notify",
  "serde",
  "serde_json",

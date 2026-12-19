@@ -3,11 +3,13 @@
 use std::fs;
 use std::time::Duration;
 
-use glint_client::types::{Light, Look, Screen, Segment, SensorRef};
+use glint_client::types::{Light, Look, Panel, Screen, Segment, SensorRef, State};
 use glint_core::Rgb;
+use glint_core::device::PanelStats;
 
 use super::rig::{Bench, Rig};
 use crate::lights::Lights;
+use crate::panels::Panels;
 
 fn light(effect: &str, colors: &[&str], order: &[(&str, &str)]) -> Light {
     Light {
@@ -32,6 +34,7 @@ fn lights(light: Light) -> Look {
     Look {
         lights: vec![light],
         screens: vec![],
+        panels: vec![],
     }
 }
 
@@ -44,6 +47,7 @@ fn picture(path: &str) -> Look {
             brightness: Some(40),
             rotation: Some(90),
         }],
+        panels: vec![],
     }
 }
 
@@ -82,6 +86,11 @@ fn a_look_lights_what_it_names_and_darkens_the_rest() {
     paint(&mut bench, &mut lights_loop);
     assert_eq!(rig.hardware("toy-hub").leds, [0, 0, 0, 0, 0, 0, 1, 2, 3]);
     assert_eq!(rig.hardware("toy-light").leds, [0, 0, 0]);
+    assert_eq!(
+        rig.hardware("toy-card").leds,
+        [9],
+        "a risk is not worth darkness"
+    );
     assert_eq!(bench.shared.scene.look(), look);
 
     // It is back after a restart.
@@ -214,4 +223,137 @@ fn mistakes_change_nothing() {
     }
     let pictures = fs::read_dir(rig.path("state/pictures")).unwrap();
     assert_eq!(pictures.count(), 0, "no copy is left");
+}
+
+fn values(panel: Panel) -> Look {
+    Look {
+        lights: vec![],
+        screens: vec![],
+        panels: vec![panel],
+    }
+}
+
+fn panel() -> Panel {
+    Panel {
+        device: "toy-panel".into(),
+        layout: None,
+        values: None,
+        interval: None,
+        on: None,
+    }
+}
+
+#[test]
+fn a_panel_gets_the_values_of_its_card() {
+    let rig = Rig::new(&["toy-panel"]);
+    rig.insert_card("toy-panel");
+    let (mut bench, _) = started(&rig);
+    let shared = bench.shared.clone();
+    let mut panels = Panels::new(shared.clone());
+    let mut step = |bench: &mut Bench| {
+        panels.step();
+        bench.settle();
+    };
+    let calls = rig.calls("toy-panel");
+    step(&mut bench);
+    assert_eq!(rig.calls("toy-panel"), calls, "nothing without a look");
+
+    let read = |temperature| {
+        Ok(PanelStats {
+            temperature,
+            ..PanelStats::default()
+        })
+    };
+    *rig.card.lock().unwrap() = read(41);
+    shared.scene.set(values(panel()), &shared.board).unwrap();
+    step(&mut bench);
+    let all_but_frames = [1, 1, 5, 1, 1, 1, 1, 1, 1, 0, 1];
+    assert_eq!(rig.hardware("toy-panel").panel, all_but_frames);
+    *rig.card.lock().unwrap() = read(42);
+    step(&mut bench);
+    *rig.card.lock().unwrap() = Err("no driver".into());
+    step(&mut bench);
+    assert_eq!(
+        rig.hardware("toy-panel").stats,
+        [41, 42, 0],
+        "no old values"
+    );
+
+    let off = Panel {
+        layout: Some(7),
+        values: Some(vec!["power".into()]),
+        interval: Some(2),
+        on: Some(false),
+        ..panel()
+    };
+    shared.scene.set(values(off), &shared.board).unwrap();
+    step(&mut bench);
+    step(&mut bench);
+    let hardware = rig.hardware("toy-panel");
+    assert_eq!(hardware.panel, [0, 7, 2, 0, 0, 0, 0, 0, 0, 0, 1]);
+    assert_eq!(hardware.stats.len(), 3, "a dark panel needs no values");
+}
+
+#[test]
+fn a_failed_panel_is_left_alone() {
+    let mut rig = Rig::new(&["toy-panel"]);
+    rig.insert_card("toy-panel");
+    let (mut bench, _) = started(&rig);
+    let shared = bench.shared.clone();
+    shared.scene.set(values(panel()), &shared.board).unwrap();
+    let mut panels = Panels::new(shared);
+    panels.step();
+    rig.unplug("toy-panel");
+    bench.settle();
+    assert_eq!(bench.state("toy-panel"), State::Failed);
+    rig.plug("toy-panel", "/fake/toy-panel");
+    let calls = rig.calls("toy-panel");
+    for _ in 0..5 {
+        panels.step();
+        bench.pass(Duration::from_secs(1));
+    }
+    assert_eq!(rig.calls("toy-panel"), calls);
+}
+
+#[test]
+fn mistakes_in_a_panel_are_errors() {
+    let rig = Rig::new(&["toy-panel", "toy-light"]);
+    let (bench, _) = started(&rig);
+    let wrong = |change: fn(&mut Panel)| {
+        let mut panel = panel();
+        change(&mut panel);
+        let result = bench.shared.scene.set(values(panel), &bench.shared.board);
+        result.unwrap_err()
+    };
+    for (error, problem) in [
+        (wrong(|p| p.layout = Some(4)), "use one of [1, 7]"),
+        (wrong(|p| p.interval = Some(0)), "at least 1 second"),
+        (
+            wrong(|p| p.values = Some(vec!["frame-rate".into()])),
+            "cannot read the frame rate",
+        ),
+        (
+            wrong(|p| p.values = Some(vec!["speed".into()])),
+            "not a value of a panel",
+        ),
+        (wrong(|p| p.device = "toy-light".into()), "has no panel"),
+    ] {
+        assert!(error.contains(problem), "{error}");
+    }
+    let twice = Look {
+        panels: vec![panel(), panel()],
+        ..Look::default()
+    };
+    let error = bench.shared.scene.set(twice, &bench.shared.board);
+    assert!(error.unwrap_err().contains("twice"));
+}
+
+/// Reads the card of this computer, and changes nothing on it.
+#[test]
+#[ignore = "needs an NVIDIA card"]
+fn a_real_card_can_be_read() {
+    let card = std::env::var("GLINT_TEST_CARD").unwrap_or(super::rig::CARD.into());
+    let stats = crate::panels::Cards::default().read(&card).unwrap();
+    println!("{stats:?}");
+    assert!(stats.temperature > 0 && stats.watts > 0);
 }

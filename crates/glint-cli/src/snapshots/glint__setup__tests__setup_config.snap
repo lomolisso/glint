@@ -24,5 +24,8 @@ enabled = true
 [devices.corsair-commander-core-xt.cooling."fan 1"]
 curve = { curve = [[25, 30], [35, 60], [40, 100]], sources = [{ device = { device = "corsair-commander-core", sensor = 0 } }] }
 
+[devices.gigabyte-aorus-rtx-4090-master-lcd]
+enabled = false
+
 [devices.gigabyte-aorus-rtx-4090-master]
 enabled = false

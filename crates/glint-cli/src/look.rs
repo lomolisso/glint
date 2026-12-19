@@ -59,7 +59,7 @@ pub fn one_color(look: Look, devices: &[Device], color: String) -> Result<Look> 
 
 #[cfg(test)]
 mod tests {
-    use glint_client::types::{Screen, SensorRef, Stop};
+    use glint_client::types::{Panel, Screen, SensorRef, Stop};
 
     use super::*;
 
@@ -118,6 +118,13 @@ mod tests {
                 picture: "/a/b.png".into(),
                 brightness: None,
                 rotation: Some(90),
+            }],
+            panels: vec![Panel {
+                device: "card".into(),
+                layout: Some(2),
+                values: Some(vec!["power".into()]),
+                interval: None,
+                on: None,
             }],
         };
         let mut plain = look.clone();

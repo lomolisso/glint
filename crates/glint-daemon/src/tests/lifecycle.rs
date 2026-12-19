@@ -241,7 +241,7 @@ fn the_configuration_must_belong_to_the_owner() {
     assert!(error.contains("writable by root only"));
     fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
     let mut system = rig.system();
-    assert_eq!(system.read_config().unwrap().devices.len(), 4);
+    assert_eq!(system.read_config().unwrap().devices.len(), 5);
     system.owner += 1;
     assert!(system.read_config().is_err());
     fs::remove_file(path).unwrap();

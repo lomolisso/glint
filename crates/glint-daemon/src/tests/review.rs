@@ -121,6 +121,7 @@ fn special_files_are_not_even_opened() {
             brightness: None,
             rotation: None,
         }],
+        panels: vec![],
     };
     let error = bench
         .shared
@@ -202,6 +203,7 @@ fn picture(path: &std::path::Path) -> Look {
     Look {
         lights: vec![],
         screens: vec![screen],
+        panels: vec![],
     }
 }
 

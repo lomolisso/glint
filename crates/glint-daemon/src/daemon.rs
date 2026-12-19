@@ -18,6 +18,7 @@ use crate::device::{Member, Worker, identity};
 use crate::lights::Lights;
 use crate::mailbox::{Mailbox, Mode};
 use crate::owner::Lock;
+use crate::panels::Panels;
 use crate::shared::{Event, Shared, System};
 use crate::{server, threads};
 
@@ -79,6 +80,8 @@ impl Daemon {
         shared.scene.restore(&shared.board);
         let lights = Lights::new(shared.clone());
         threads::spawn("lights", shared.events.clone(), || lights.run())?;
+        let panels = Panels::new(shared.clone());
+        threads::spawn("panels", shared.events.clone(), || panels.run())?;
         let events = shared.events.clone();
         threads::spawn("server", events, move || server::serve(&shared, &listener))?;
         Ok(daemon)

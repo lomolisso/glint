@@ -23,6 +23,7 @@ glint-core.workspace = true
 glint-drivers.workspace = true
 glint-effects.workspace = true
 nix.workspace = true
+nvml-wrapper.workspace = true
 sd-notify.workspace = true
 serde.workspace = true
 serde_json.workspace = true

@@ -118,6 +118,10 @@ device = "corsair-elite-lcd-cap"
 picture = "cat.gif"
 brightness = 60
 rotation = 90
+
+[[panels]]
+device = "gigabyte-aorus-rtx-4090-master-lcd"
+layout = 1
 ```
 
 | Key in `lights` | Meaning |
@@ -135,7 +139,10 @@ rotation = 90
 | `brightness` | 0 to 100 |
 | `rotation` | 0, 90, 180 or 270 |
 
-LEDs that no light mentions are off. A missing device is skipped. An unknown effect, or an unknown
+The keys in `panels` are in [Screens](../guide/screens.md#aorus-lcd-edge-view).
+
+LEDs that no light mentions are off. A device with a known risk, such as graphics card lights, gets
+nothing then and keeps its colors. A missing device is skipped. An unknown effect, or an unknown
 zone of a present device, is an error.
 
 ## glint suspend and glint resume

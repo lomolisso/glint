@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use glint_core::device::ScreenSettings;
+use glint_core::device::{PanelSettings, PanelStats, ScreenSettings};
 use glint_core::{Duty, Frame, Rgb};
 
 use crate::lock;
@@ -26,6 +26,9 @@ pub struct Picture {
     pub frame: Frame,
 }
 
+/// What a panel shows, and the live values for it.
+pub type Stats = (PanelSettings, PanelStats);
+
 /// What the cooling loop computed for one device.
 #[derive(Debug, PartialEq)]
 pub struct Duties {
@@ -41,6 +44,7 @@ pub struct Mail {
     pub duties: BTreeMap<String, Duties>,
     pub pictures: BTreeMap<String, Picture>,
     pub frames: BTreeMap<String, Vec<Rgb>>,
+    pub stats: BTreeMap<String, Stats>,
 }
 
 #[derive(Default)]
@@ -92,6 +96,12 @@ impl Mailbox {
     pub fn post_frame(&self, device: &str, frame: Vec<Rgb>) {
         self.change(|state| {
             state.mail.frames.insert(device.into(), frame);
+        });
+    }
+
+    pub fn post_stats(&self, device: &str, stats: Stats) {
+        self.change(|state| {
+            state.mail.stats.insert(device.into(), stats);
         });
     }
 

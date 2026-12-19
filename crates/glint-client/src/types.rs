@@ -110,6 +110,22 @@ pub struct Screen {
     pub rotation: Option<u16>,
 }
 
+/// Live values on a panel that draws them by itself.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Panel {
+    pub device: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layout: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub values: Option<Vec<String>>,
+    /// Seconds per value.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interval: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on: Option<bool>,
+}
+
 /// Everything that can be seen. The same names are used in look files.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -118,4 +134,6 @@ pub struct Look {
     pub lights: Vec<Light>,
     #[serde(default)]
     pub screens: Vec<Screen>,
+    #[serde(default)]
+    pub panels: Vec<Panel>,
 }

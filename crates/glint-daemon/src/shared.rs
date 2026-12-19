@@ -13,6 +13,7 @@ use glint_client::types::State;
 use glint_core::TransportError;
 use glint_core::bus::Found;
 use glint_core::data::Catalog;
+use glint_core::device::PanelStats;
 use glint_core::transport::{self, I2cAddress, Io};
 
 use crate::board::Board;
@@ -20,12 +21,14 @@ use crate::config::{self, Config, DeviceConfig};
 use crate::lock;
 use crate::look::Scene;
 use crate::mailbox::{Mailbox, Mode};
+use crate::panels::Cards;
 
 /// How long clients wait for all devices to change hands.
 const CHANGE_TIME: Duration = Duration::from_secs(10);
 
 type Discover = dyn Fn() -> io::Result<Vec<Found>> + Send + Sync;
 type Open = dyn Fn(&Found, Option<I2cAddress>) -> Result<Io, TransportError> + Send + Sync;
+type Card = dyn Fn(&str) -> Result<PanelStats, String> + Send + Sync;
 
 /// The computer as the daemon sees it.
 pub struct System {
@@ -40,6 +43,8 @@ pub struct System {
     pub catalog: Catalog,
     pub discover: Box<Discover>,
     pub open: Box<Open>,
+    /// Live values of the graphics card with a PCI address.
+    pub card: Box<Card>,
 }
 
 impl System {
@@ -51,6 +56,7 @@ impl System {
         for error in catalog.add_local("/etc/glint/devices".as_ref(), 0) {
             tracing::error!("local data file skipped: {error}");
         }
+        let cards = Cards::default();
         Ok(Self {
             config: "/etc/glint/config.toml".into(),
             state: "/var/lib/glint".into(),
@@ -61,6 +67,7 @@ impl System {
             catalog,
             discover: Box::new(|| glint_core::discovery::discover("/sys".as_ref())),
             open: Box::new(transport::open),
+            card: Box::new(move |card| cards.read(card)),
         })
     }
 

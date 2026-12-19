@@ -12,15 +12,16 @@ use glint_client::types::{self, State};
 use glint_cooling::keeper::{Keeper, Recovery};
 use glint_core::bus::Found;
 use glint_core::data::{Detected, Entry};
-use glint_core::device::ScreenSettings;
+use glint_core::device::{PanelSettings, ScreenSettings};
 use glint_core::session::{self, Markers, Session};
 use glint_core::types::CONTROL_PERIOD;
 use glint_core::{DeviceError, Info, Rgb, Role, TransportError};
 
-use crate::board::SensorReading;
+use crate::board::{PanelInfo, SensorReading};
 use crate::config::{Config, DeviceConfig};
-use crate::mailbox::{Mail, Mailbox, Mode, Picture};
+use crate::mailbox::{Mail, Mailbox, Mode, Picture, Stats};
 use crate::owner;
+use crate::panels;
 use crate::shared::Shared;
 
 /// The thread looks at everything at least this often, so it also bounds how late the duty
@@ -174,6 +175,7 @@ impl Worker {
             }
             unit.picture = mail.pictures.remove(name).or(unit.picture.take());
             unit.frame = mail.frames.remove(name).or(unit.frame.take());
+            unit.stats = mail.stats.remove(name).or(unit.stats.take());
         }
     }
 }
@@ -217,6 +219,8 @@ struct Unit {
     light_failures: u32,
     picture: Option<Picture>,
     settings: Option<ScreenSettings>,
+    stats: Option<Stats>,
+    panel: Option<PanelSettings>,
 }
 
 impl Unit {
@@ -247,6 +251,8 @@ impl Unit {
             light_failures: 0,
             picture: None,
             settings: None,
+            stats: None,
+            panel: None,
         }
     }
 
@@ -286,7 +292,10 @@ impl Unit {
             self.read_temperatures(now);
             return true;
         }
-        self.keep_alive(now) || self.show_picture(now) || self.show_frame(now)
+        self.keep_alive(now)
+            || self.show_picture(now)
+            || self.show_stats(now)
+            || self.show_frame(now)
     }
 
     /// When there is something to do again without new mail.
@@ -375,7 +384,14 @@ impl Unit {
 
     /// The device runs at 100 percent now, and its lights and screen are unknown.
     fn started(&mut self, now: Instant, info: Info) {
-        let Some(session) = &self.session else { return };
+        let Some(session) = &mut self.session else {
+            return;
+        };
+        let layouts = session.panel().ok().flatten().map(|p| p.layouts());
+        let panel = layouts.map(|layouts| PanelInfo {
+            layouts,
+            card: panels::card(&self.shared.system.sys, &self.member.found),
+        });
         let channels = session.channels().to_vec();
         tracing::info!(firmware = info.firmware, "under control");
         self.keeper = Keeper::new(&channels, now);
@@ -392,6 +408,8 @@ impl Unit {
         self.frame_at = now;
         self.light_failures = 0;
         self.settings = None;
+        self.stats = None;
+        self.panel = None;
 
         let rules = &self.member.entry.info.cooling;
         let roles = &self.config.roles;
@@ -436,6 +454,7 @@ impl Unit {
                 .collect();
             device.screen = info.screen;
             status.channels = channels;
+            status.panel = panel;
             status.readings = info
                 .sensors
                 .into_iter()
@@ -705,6 +724,35 @@ impl Unit {
         match result {
             // The picture is at fault, not the device.
             Err(DeviceError::Invalid(error)) => self.note(&format!("picture not shown: {error}")),
+            Err(error) => self.failed(now, &error),
+            Ok(()) => self.worked(now),
+        }
+        true
+    }
+
+    fn show_stats(&mut self, now: Instant) -> bool {
+        let (Some(session), Some((settings, stats))) = (&mut self.session, self.stats.take())
+        else {
+            return false;
+        };
+        let new = self.panel != Some(settings);
+        let result = match session.panel() {
+            Ok(None) => return false,
+            Err(error) => Err(error),
+            Ok(Some(panel)) if new => {
+                let result = panel.configure(&settings);
+                if result.is_ok() {
+                    self.panel = Some(settings);
+                    self.stats = Some((settings, stats));
+                }
+                result
+            }
+            Ok(Some(_)) if !settings.on => return false,
+            Ok(Some(panel)) => panel.show_stats(&stats),
+        };
+        match result {
+            // The values are at fault, not the device.
+            Err(DeviceError::Invalid(error)) => self.note(&format!("values not shown: {error}")),
             Err(error) => self.failed(now, &error),
             Ok(()) => self.worked(now),
         }

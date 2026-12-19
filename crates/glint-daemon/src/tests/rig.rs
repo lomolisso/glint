@@ -1,7 +1,8 @@
 //! A computer with a made-up hub, a screen, a board light and a graphics card light.
 //!
 //! Requests: `01 <mode>`, `02 <channel> <percent>...`, `03 <r g b>...`, `04` speeds,
-//! `05` temperature, `06 <brightness> <rotation>`, `07 <first pixel>`. The reply is the command
+//! `05` temperature, `06 <brightness> <rotation>`, `07 <first pixel>`, `08 <on> <layout> <interval>
+//! <shown>...`, `09 <temperature>`. The reply is the command
 //! and its data, or nothing from a broken device.
 
 use std::collections::{BTreeMap, HashMap};
@@ -16,7 +17,8 @@ use glint_client::types::{self, State};
 use glint_core::bus::{DISPLAY_CLASS, Found, PciId};
 use glint_core::data::Catalog;
 use glint_core::device::{
-    Cooling, Lighting, Reading, Rpm, Screen, ScreenSettings, SensorInfo, Sensors, Zone,
+    Cooling, Lighting, Panel, PanelSettings, PanelStats, Reading, Rpm, Screen, ScreenSettings,
+    SensorInfo, Sensors, Zone,
 };
 use glint_core::session::Markers;
 use glint_core::testing::Fake;
@@ -55,6 +57,9 @@ pub struct Hardware {
     pub celsius: u8,
     pub settings: Vec<u8>,
     pub pictures: Vec<u8>,
+    pub panel: Vec<u8>,
+    /// Temperatures on the panel.
+    pub stats: Vec<u8>,
     /// Commands that get no reply.
     pub broken: Vec<u8>,
     /// Takes no speed but 100, so it starts well and fails later.
@@ -82,6 +87,8 @@ impl Hardware {
             5 => reply.push(self.celsius),
             6 => self.settings = data.to_vec(),
             7 => self.pictures.push(data[0]),
+            8 => self.panel = data.to_vec(),
+            9 => self.stats.push(data[0]),
             _ => panic!("unknown command {command}"),
         }
         Some(reply)
@@ -93,6 +100,7 @@ struct Toy {
     /// The hub has everything but a screen.
     hub: bool,
     screen: bool,
+    panel: bool,
 }
 
 impl Toy {
@@ -125,7 +133,7 @@ impl Device for Toy {
         };
         Ok(Info {
             firmware: Some("1.0".into()),
-            zones: match (self.hub, self.screen) {
+            zones: match (self.hub, self.screen || self.panel) {
                 (true, _) => vec![zone("ring", 2), zone("fan", 1)],
                 (_, true) => vec![],
                 _ => vec![zone("light", 1)],
@@ -149,7 +157,7 @@ impl Device for Toy {
     }
 
     fn lighting(&mut self) -> Option<&mut dyn Lighting> {
-        (!self.screen).then_some(self)
+        (!self.screen && !self.panel).then_some(self)
     }
 
     fn cooling(&mut self) -> Option<&mut dyn Cooling> {
@@ -162,6 +170,10 @@ impl Device for Toy {
 
     fn screen(&mut self) -> Option<&mut dyn Screen> {
         self.screen.then_some(self)
+    }
+
+    fn panel(&mut self) -> Option<&mut dyn Panel> {
+        self.panel.then_some(self)
     }
 }
 
@@ -214,11 +226,28 @@ impl Screen for Toy {
     }
 }
 
+impl Panel for Toy {
+    fn layouts(&self) -> &'static [u8] {
+        &[1, 7]
+    }
+
+    fn configure(&mut self, settings: &PanelSettings) -> Result<()> {
+        let mut request = vec![8, settings.on.into(), settings.layout, settings.interval];
+        request.extend(settings.shown.map(u8::from));
+        self.request(&request).map(drop)
+    }
+
+    fn show_stats(&mut self, stats: &PanelStats) -> Result<()> {
+        self.request(&[9, stats.temperature]).map(drop)
+    }
+}
+
 fn toy(io: Io, file: &str) -> Result<Box<dyn Device>> {
     Ok(Box::new(Toy {
         io,
         hub: file.contains("toy-hub"),
         screen: file.contains("toy-screen"),
+        panel: file.contains("toy-panel"),
     }))
 }
 
@@ -253,6 +282,13 @@ static DRIVERS: &[Driver] = &[
         open: Open::I2c(open_i2c),
         ..HUB_DRIVER
     },
+    Driver {
+        protocol: "toy-panel",
+        cooling: false,
+        release: ReleaseKind::None,
+        open: Open::I2c(open_i2c),
+        ..HUB_DRIVER
+    },
 ];
 
 fn file(id: &str, protocol: &str, matches: &str) -> (String, String) {
@@ -278,13 +314,18 @@ ask = true
 fn catalog() -> Catalog {
     let hid = |product| format!("hid]\nvendor = 1\nproduct = {product}");
     let (hub, text) = file("toy-hub", "toy-hub", &hid(1));
-    let card = "gpu-i2c]\nvendor = 1\ndevice = 2\nsubvendor = 3\nsubdevice = 4\n\
-                adapter = \"card\"\naddress = 0x71";
+    let card = |device, address| {
+        format!(
+            "gpu-i2c]\nvendor = 1\ndevice = {device}\nsubvendor = 3\nsubdevice = 4\n\
+             adapter = \"card\"\naddress = {address}"
+        )
+    };
     let files = [
         (hub, text + COOLING),
         file("toy-screen", "toy-light", &hid(2)),
         file("toy-light", "toy-light", &hid(3)),
-        file("toy-card", "toy-card", card),
+        file("toy-card", "toy-card", &card(2, 0x71)),
+        file("toy-panel", "toy-panel", &card(5, 0x61)),
     ];
     let files = files
         .iter()
@@ -297,13 +338,13 @@ fn found(name: &str, node: &str) -> Found {
         "toy-hub" => 1,
         "toy-screen" => 2,
         "toy-light" => 3,
-        "toy-card" => {
+        "toy-card" | "toy-panel" => {
             return Found::GpuI2c {
                 node: node.into(),
                 adapter: "card".into(),
                 pci: PciId {
                     vendor: 1,
-                    device: 2,
+                    device: if name == "toy-card" { 2 } else { 5 },
                     subvendor: 3,
                     subdevice: 4,
                 },
@@ -337,7 +378,12 @@ enabled = true
 enabled = true
 [devices.toy-card]
 enabled = true
+[devices.toy-panel]
+enabled = true
 "#;
+
+/// Where the graphics card is, see [`Rig::insert_card`].
+pub const CARD: &str = "0000:01:00.0";
 
 type Plugged = Arc<Mutex<Vec<(Found, Fake)>>>;
 
@@ -345,6 +391,8 @@ pub struct Rig {
     pub dir: tempfile::TempDir,
     pub hardware: HashMap<String, Arc<Mutex<Hardware>>>,
     plugged: Plugged,
+    /// What can be read from the graphics card.
+    pub card: Arc<Mutex<std::result::Result<PanelStats, String>>>,
 }
 
 impl Rig {
@@ -354,6 +402,7 @@ impl Rig {
             dir: tempfile::tempdir().unwrap(),
             hardware: HashMap::new(),
             plugged: Arc::default(),
+            card: Arc::new(Mutex::new(Ok(PanelStats::default()))),
         };
         for device in devices {
             rig.plug(device, &format!("/fake/{device}"));
@@ -364,6 +413,15 @@ impl Rig {
 
     pub fn path(&self, name: &str) -> PathBuf {
         self.dir.path().join(name)
+    }
+
+    /// Lets the system know the graphics card behind a node.
+    pub fn insert_card(&self, node: &str) {
+        let adapter = self.path("sys/devices").join(CARD).join(node);
+        let entry = self.path("sys/class/i2c-dev").join(node);
+        fs::create_dir_all(&adapter).unwrap();
+        fs::create_dir_all(&entry).unwrap();
+        std::os::unix::fs::symlink(adapter, entry.join("device")).unwrap();
     }
 
     pub fn configure(&self, text: &str) {
@@ -414,6 +472,7 @@ impl Rig {
 
     pub fn system(&self) -> System {
         let (list, open) = (self.plugged.clone(), self.plugged.clone());
+        let card = self.card.clone();
         for dir in ["state", "proc", "sys"] {
             fs::create_dir_all(self.path(dir)).unwrap();
         }
@@ -437,6 +496,10 @@ impl Rig {
                     None => Io::Hid(Box::new(fake)),
                     Some(_) => Io::I2c(Box::new(fake)),
                 })
+            }),
+            card: Box::new(move |address| {
+                assert_eq!(address, CARD);
+                card.lock().unwrap().clone()
             }),
         }
     }

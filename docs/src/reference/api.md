@@ -75,7 +75,7 @@ Call it with `oneway`. There is no answer then, also not for a mistake.
 Each message is a JSON object that ends with a zero byte, at most 1 MiB long.
 
 ```text
-{"method":"dev.glint.Control.SetLook","parameters":{"look":{"lights":[],"screens":[]}}}
+{"method":"dev.glint.Control.SetLook","parameters":{"look":{"lights":[],"screens":[],"panels":[]}}}
 {"parameters":{}}
 ```
 

@@ -59,8 +59,14 @@ type SensorRef (device: string, sensor: string)
 # `picture` is the absolute path of a PNG, JPEG or GIF file. Rotation is 0, 90, 180 or 270.
 type Screen (device: string, picture: string, brightness: ?int, rotation: ?int)
 
-# Everything that can be seen. LEDs that no light mentions are off.
-type Look (lights: []Light, screens: []Screen)
+# Live values on a panel of a graphics card. `values` are `temperature`, `core-clock`, `core-load`,
+# `fan-speed`, `memory-clock`, `memory-load` and `power`, all of them if left out. They take turns,
+# each for `interval` seconds.
+type Panel (device: string, layout: ?int, values: ?[]string, interval: ?int, on: ?bool)
+
+# Everything that can be seen. LEDs that no light mentions are off, except on devices with a risk,
+# which get nothing then.
+type Look (lights: []Light, screens: []Screen, panels: []Panel)
 
 # Every device of the computer, unsupported ones included.
 method GetDevices() -> (devices: []Device)
