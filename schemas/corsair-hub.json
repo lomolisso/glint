@@ -306,7 +306,7 @@
       "type": "object",
       "properties": {
         "cooler-info": {
-          "description": "Whether the hub knows its pump version and radiator size.",
+          "description": "Whether the hub belongs to a cooler. It then knows the pump version and radiator size, and\nits first sensor measures the coolant.",
           "type": "boolean"
         },
         "first-led-port": {
