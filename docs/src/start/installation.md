@@ -6,7 +6,8 @@ There are no packages yet. glint is built from source.
 
 | Requirement | Detail |
 |---|---|
-| System | Linux. The daemon will expect systemd for crash recovery, see [Safety](../guide/safety.md#after-a-crash) |
+| System | Linux with systemd, which handles [crash recovery](../guide/safety.md#after-a-crash) |
+| Kernel modules | `i2c-dev` for graphics cards and memory, `spd5118` to recognize DDR5 memory |
 | Rust | 1.99 or later, from [rustup](https://rustup.rs) |
 | Hardware | None, to build and test |
 
@@ -20,10 +21,12 @@ $ cargo build --release
 
 This gives two programs in `target/release`:
 
-| Program | Purpose | State |
-|---|---|---|
-| `glint` | Command line | `check` works, the rest is planned |
-| `glintd` | Daemon that owns the devices | Planned, it exits with an error |
+| Program | Purpose |
+|---|---|
+| `glint` | Command line |
+| `glintd` | Daemon, the only program that controls devices |
+
+`glint scan` and `glint check` work right away, without the daemon and without root.
 
 ## Test
 
@@ -34,10 +37,16 @@ $ cargo test --workspace
 The tests use fake devices and recordings. They never open a real device, so they are safe to run on
 any machine.
 
-## Planned
+## Install
 
-The first release will add systemd units and an example configuration. The daemon will run as root
-and be the only program that opens a device. No udev rules are needed for that.
+The `dist` folder holds the systemd units and an example configuration. The daemon runs as root. No
+udev rules are needed.
+
+To use glint without root, join the group `glint`, then log out and in again:
+
+```console
+$ sudo usermod -aG glint $USER
+```
 
 ## Next
 

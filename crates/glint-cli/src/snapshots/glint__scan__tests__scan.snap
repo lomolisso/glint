@@ -1,0 +1,19 @@
+---
+source: crates/glint-cli/src/scan.rs
+expression: "text(&devices, false)"
+---
+DEVICE                                 MODEL                                                 DATA FILE  VERIFICATION  RELEASE
+corsair-commander-core                 Corsair iCUE Commander Core                           shipped    unverified    command
+gigabyte-aorus-rtx-4090-master-lcd     Gigabyte AORUS GeForce RTX 4090 MASTER LCD Edge View  shipped    unverified    none
+gigabyte-aorus-rtx-4090-master         Gigabyte AORUS GeForce RTX 4090 MASTER lights         shipped    unverified    none
+corsair-dominator-platinum-ddr5-slot0  Corsair Dominator Platinum RGB DDR5                   shipped    unverified    none
+unknown                                1b1c:0c32 Some name, interface 1                      none       -             -
+unknown-slot1                          memory module OTHER                                   none       -             -
+
+Risk of gigabyte-aorus-rtx-4090-master: The light controller of similar cards has stopped answering after light changes from Linux, once for good.
+
+Release `none`: keeps what glint showed last until the power is off.
+
+Hidden: graphics card and display adapters without a data file (2). `--all` shows them.
+
+Nothing was sent to any device. `sudo glint setup` chooses which ones to use.

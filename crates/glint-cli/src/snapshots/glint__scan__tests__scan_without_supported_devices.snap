@@ -1,0 +1,8 @@
+---
+source: crates/glint-cli/src/scan.rs
+expression: "text(&catalog.detect(vec![hid(1, 0), adapter(2)]), false)"
+---
+DEVICE   MODEL                             DATA FILE  VERIFICATION  RELEASE
+unknown  1b1c:0001 Some name, interface 0  none       -             -
+
+Hidden: graphics card and display adapters without a data file (1). `--all` shows them.

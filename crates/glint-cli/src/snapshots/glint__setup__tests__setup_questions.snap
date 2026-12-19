@@ -1,0 +1,34 @@
+---
+source: crates/glint-cli/src/setup.rs
+expression: questions
+---
+
+Corsair iCUE Commander Core
+  Name: corsair-commander-core, data file: unverified
+  A port without an answer counts as a pump and runs at 100 percent.
+  When glint stops, it controls itself again.
+Let glint control it? [y/N]   What is connected to `fan 1`: fan, pump, or nothing? [nothing]   What is connected to `fan 2`: fan, pump, or nothing? [nothing]   What is connected to `fan 3`: fan, pump, or nothing? [nothing]   What is connected to `fan 3`: fan, pump, or nothing? [nothing]   What is connected to `fan 4`: fan, pump, or nothing? [nothing]   What is connected to `fan 5`: fan, pump, or nothing? [nothing]   What is connected to `fan 6`: fan, pump, or nothing? [nothing] 
+Corsair iCUE Commander Core XT
+  Name: corsair-commander-core-xt, data file: unverified
+  A port without an answer counts as a pump and runs at 100 percent.
+  When glint stops, it controls itself again.
+Let glint control it? [y/N]   What is connected to `fan 1`: fan, pump, or nothing? [nothing]   What is connected to `fan 2`: fan, pump, or nothing? [nothing]   What is connected to `fan 3`: fan, pump, or nothing? [nothing]   What is connected to `fan 4`: fan, pump, or nothing? [nothing]   What is connected to `fan 5`: fan, pump, or nothing? [nothing]   What is connected to `fan 6`: fan, pump, or nothing? [nothing] 
+Gigabyte AORUS GeForce RTX 4090 MASTER LCD Edge View
+  Name: gigabyte-aorus-rtx-4090-master-lcd, data file: unverified
+  When glint stops, it keeps its last state until the power is off.
+Let glint control it? [y/N] 
+Gigabyte AORUS GeForce RTX 4090 MASTER lights
+  Name: gigabyte-aorus-rtx-4090-master, data file: unverified
+  When glint stops, it keeps its last state until the power is off.
+  RISK: The light controller of similar cards has stopped answering after light changes from Linux, once for good.
+Let glint control it? [y/N] 
+Which temperature should the fans follow?
+  1: coolant of corsair-commander-core, with the curve [[25, 30], [35, 60], [40, 100]]
+  2: processor, coretemp, with the curve [[50, 30], [70, 60], [85, 100]]
+  0: none, they run at 100 percent
+Number? [0] 
+Which temperature should the fans follow?
+  1: coolant of corsair-commander-core, with the curve [[25, 30], [35, 60], [40, 100]]
+  2: processor, coretemp, with the curve [[50, 30], [70, 60], [85, 100]]
+  0: none, they run at 100 percent
+Number? [0]

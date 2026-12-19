@@ -1,0 +1,8 @@
+---
+source: crates/glint-cli/tests/cli.rs
+expression: "run(&dir, &[\"look\", \"apply\", \"look.toml\"])"
+---
+exit: 1
+--- stdout ---
+--- stderr ---
+Error: `hub`, zone `x`: no such zone

@@ -1,0 +1,20 @@
+---
+source: crates/glint-cli/tests/cli.rs
+expression: setup()
+---
+exit: 0
+--- stdout ---
+# Written by `glint setup`. After a change, run `glint reload`.
+# A channel without a cooling policy runs at 100 percent. For a constant speed, use `fixed = 80`.
+
+[devices.corsair-elite-lcd-cap]
+enabled = true
+--- stderr ---
+etc/config.toml exists and will not be changed. The new one is printed at the end.
+
+Corsair LCD cap for Elite Capellix coolers
+  Name: corsair-elite-lcd-cap, data file: unverified
+  When glint stops, it controls itself again.
+Let glint control it? [y/N] 
+
+Copy what you need to etc/config.toml, then run `glint reload`.
