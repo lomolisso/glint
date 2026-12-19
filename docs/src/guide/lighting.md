@@ -28,7 +28,7 @@ Each device reports its LEDs as zones, such as a pump ring, one fan or one mothe
 | Corsair hubs | Every LED |
 | Corsair Dominator memory | Every LED: five above the logo, two in it, five below |
 | MSI motherboard | Every LED on the addressable headers |
-| Gigabyte graphics card | One color for the whole card |
+| Gigabyte graphics card | 8 colors on each fan ring, one each for front, side and back. Cards without these in their data file have one color |
 
 ## LED order
 
@@ -76,7 +76,7 @@ look on that device until it disconnects or a look is set. Frames that come too 
 | Device | Frames per second, at most |
 |---|---|
 | Corsair hubs | 30 |
-| Gigabyte graphics card | 20, only when the color changes |
+| Gigabyte graphics card | 10, only the parts that change |
 | MSI motherboard | 18 |
 | Corsair memory | 15 |
 

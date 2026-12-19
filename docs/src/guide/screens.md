@@ -42,9 +42,23 @@ second.
 | Field | Meaning |
 |---|---|
 | `layout` | 1, 2 or 3 for live values, 4, 5 or 6 for the stored picture, text or animation, 7 for a clock. 1 if left out |
-| `values` | `temperature`, `core-clock`, `core-load`, `fan-speed`, `memory-clock`, `memory-load`, `power`. If left out: none on layouts 4 to 6, else all |
+| `values` | `temperature`, `core-clock`, `core-load`, `fan-speed`, `memory-clock`, `memory-load`, `power`. If left out: none on layouts 4 to 6 without `overlay`, else all |
 | `interval` | Seconds until the next value, 1 to 255. 5 if left out |
 | `on` | `false` turns the panel off |
+| `cycle` | 2 to 7 layouts that take turns, such as `[1, 6]`. Replaces `layout` |
+| `cycle_interval` | Seconds per layout of `cycle`, 1 to 255. 10 if left out |
+| `overlay` | Draws the values over the stored picture or animation, see below |
+
+```toml
+[[panels]]
+device = "gigabyte-aorus-rtx-4090-master-lcd"
+layout = 6
+values = ["temperature"]
+overlay = { color = "#ff0000", x = 146, y = 64 }
+```
+
+`x` and `y` say where the values start, in pixels from the top left. Every part of `overlay` can be left
+out. The numbers above are the defaults, except for the color, which is white.
 
 - The panel also knows a frame rate, but glint has no source for it.
 - Values that cannot be read show as 0.

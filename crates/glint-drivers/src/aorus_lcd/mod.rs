@@ -48,6 +48,7 @@ fn open(io: Box<dyn I2cIo>, file: &str) -> Result<Box<dyn Device>, DeviceError> 
     Ok(Box::new(EdgeView {
         io,
         ready: false,
+        overlaid: [false; 2],
         job: None,
     }))
 }
@@ -58,6 +59,8 @@ struct EdgeView {
     /// so after a broken one it would take values of the next packet for a command, and some
     /// values equal the commands that save and erase.
     ready: bool,
+    /// Whether glint drew values over the stored picture and animation.
+    overlaid: [bool; 2],
     job: Option<(Upload, Stage)>,
 }
 
@@ -232,19 +235,53 @@ impl Panel for EdgeView {
             layout,
             shown,
             interval,
+            cycle,
+            cycle_interval,
+            overlay,
         } = settings;
-        if !wire::LAYOUTS.contains(&layout) {
+        let turns = cycle.iter().take_while(|l| **l != 0).count();
+        let (used, rest) = cycle.split_at(turns);
+        let wanted = if turns == 0 { &[layout][..] } else { used };
+        if let Some(wrong) = wanted.iter().find(|l| !wire::LAYOUTS.contains(l)) {
             return Err(DeviceError::Invalid(format!(
-                "no layout {layout}, use one of {:?}",
+                "no layout {wrong}, use one of {:?}",
                 wire::LAYOUTS
             )));
         }
-        if interval == 0 {
+        if rest.iter().any(|l| *l != 0) {
+            return Err(DeviceError::Invalid("a gap in the cycle".into()));
+        }
+        if interval == 0 || (turns > 0 && cycle_interval == 0) {
             return Err(DeviceError::Invalid(
                 "the interval must be at least one second".into(),
             ));
         }
-        self.command(&wire::layout(layout))?;
+        let (width, height) = picture::SIZE;
+        if overlay.is_some_and(|o| o.x >= width || o.y >= height) {
+            return Err(DeviceError::Invalid(format!(
+                "the values must start inside of {width}x{height}"
+            )));
+        }
+        let layout = if turns == 0 {
+            self.command(&wire::layout(layout))?;
+            layout
+        } else {
+            self.command(&wire::cycle(cycle, cycle_interval))?;
+            self.io.pause(SETTLE);
+            self.send(&wire::layout(wire::CYCLE))?;
+            wire::CYCLE
+        };
+        for (i, kind) in [wire::PICTURE, wire::ANIMATION].into_iter().enumerate() {
+            let over = overlay.filter(|_| wanted.contains(&kind));
+            let before = self.overlaid.get_mut(i);
+            // The command is only used for what a look asked for, and to undo that.
+            if let Some(before) = before
+                && (over.is_some() || *before)
+            {
+                *before = over.is_some();
+                self.send(&wire::overlay(kind == wire::ANIMATION, over))?;
+            }
+        }
         self.send(&wire::shown(shown, interval))?;
         // Last, in case another command turns the panel on.
         self.send(&wire::power(on))?;

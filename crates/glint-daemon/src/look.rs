@@ -12,7 +12,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::Instant;
 
 use glint_client::types::{Light, Look, Panel, Screen};
-use glint_core::device::{PanelSettings, ScreenSettings, Zone};
+use glint_core::device::{Overlay, PanelSettings, ScreenSettings, Zone};
 use glint_core::{Rgb, TempKind};
 use glint_effects::effect::{Effect, EffectConfig, Stop};
 use glint_effects::layout::{Layout, Segment};
@@ -275,14 +275,31 @@ fn check(look: Look, board: &Board) -> Result<Show, String> {
             let info = status.panel.as_ref();
             let info = info.ok_or_else(|| format!("`{device}` has no panel for live values"))?;
             let layouts = info.spec.layouts;
-            if !layouts.contains(&settings.layout) {
+            let cycle = settings.cycle.iter().copied().filter(|l| *l != 0);
+            let mut used: Vec<u8> = cycle.collect();
+            if used.is_empty() {
+                used.push(settings.layout);
+            }
+            if let Some(wrong) = used.iter().find(|l| !layouts.contains(l)) {
                 return Err(format!(
-                    "`{device}` has no layout {}, use one of {layouts:?}",
-                    settings.layout
+                    "`{device}` has no layout {wrong}, use one of {layouts:?}"
                 ));
             }
-            if panel.values.is_none() && info.spec.stored.contains(&settings.layout) {
+            let stored = |l: &u8| info.spec.stored.contains(l);
+            if panel.values.is_none() && panel.overlay.is_none() && used.iter().all(stored) {
                 settings.shown = [false; 8];
+            }
+            let (width, height) = info.spec.size;
+            if let Some(over) = settings.overlay {
+                if !used.iter().any(stored) {
+                    let problem = "has no stored picture in this look to draw values over";
+                    return Err(format!("`{device}` {problem}"));
+                }
+                if over.x >= width || over.y >= height {
+                    return Err(format!(
+                        "the values on `{device}` must start inside of {width}x{height}"
+                    ));
+                }
             }
         }
         panels.push((device.clone(), settings));
@@ -381,7 +398,43 @@ fn panel_settings(panel: &Panel) -> Result<PanelSettings, String> {
     if interval == 0 {
         return Err("the interval of a panel must be at least 1 second".into());
     }
+    let mut cycle = [0; 7];
+    if let Some(layouts) = &panel.cycle {
+        if panel.layout.is_some() {
+            return Err("a panel takes `layout` or `cycle`, not both".into());
+        }
+        let distinct: HashSet<_> = layouts.iter().collect();
+        if !(2..=cycle.len()).contains(&layouts.len())
+            || distinct.len() != layouts.len()
+            || layouts.contains(&0)
+        {
+            return Err("`cycle` needs 2 to 7 different layouts".into());
+        }
+        for (place, layout) in cycle.iter_mut().zip(layouts) {
+            *place = *layout;
+        }
+    } else if panel.cycle_interval.is_some() {
+        return Err("`cycle_interval` needs `cycle`".into());
+    }
+    let cycle_interval = panel.cycle_interval.unwrap_or(10);
+    if cycle_interval == 0 {
+        return Err("the cycle interval of a panel must be at least 1 second".into());
+    }
+    let overlay = match &panel.overlay {
+        Some(over) => Some(Overlay {
+            color: over
+                .color
+                .as_deref()
+                .map_or(Ok(Rgb::new(255, 255, 255)), color)?,
+            x: over.x.unwrap_or(146),
+            y: over.y.unwrap_or(64),
+        }),
+        None => None,
+    };
     Ok(PanelSettings {
+        cycle,
+        cycle_interval,
+        overlay,
         on: panel.on.unwrap_or(true),
         layout: panel.layout.unwrap_or(1),
         shown,

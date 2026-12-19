@@ -61,5 +61,5 @@ is listed under [Supported hardware](../hardware.md).
 > answering after light changes from Linux, in one case for good
 > ([5638](https://gitlab.com/CalcProgrammer1/OpenRGB/-/issues/5638),
 > [4024](https://gitlab.com/CalcProgrammer1/OpenRGB/-/issues/4024)). The cause is not known. glint
-> sends only the one color command seen from the vendor software on this card, and stops after the
+> sends only the color commands of the vendor software for this card, and stops after the
 > first failure.

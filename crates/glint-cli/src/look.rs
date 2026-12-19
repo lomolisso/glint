@@ -59,7 +59,7 @@ pub fn one_color(look: Look, devices: &[Device], color: String) -> Result<Look> 
 
 #[cfg(test)]
 mod tests {
-    use glint_client::types::{Panel, Screen, SensorRef, Stop};
+    use glint_client::types::{Overlay, Panel, Screen, SensorRef, Stop};
 
     use super::*;
 
@@ -123,8 +123,12 @@ mod tests {
                 device: "card".into(),
                 layout: Some(2),
                 values: Some(vec!["power".into()]),
-                interval: None,
-                on: None,
+                cycle: Some(vec![1, 6]),
+                overlay: Some(Overlay {
+                    color: Some("#ff0000".into()),
+                    ..Overlay::default()
+                }),
+                ..Panel::default()
             }],
         };
         let mut plain = look.clone();

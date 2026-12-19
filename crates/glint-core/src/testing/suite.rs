@@ -3,7 +3,7 @@
 use super::Fake;
 use crate::data::DeviceInfo;
 use crate::device::{
-    Device, Driver, Info, Open, PanelSettings, PanelStats, ReleaseKind, ScreenSettings,
+    Device, Driver, Info, Open, Overlay, PanelSettings, PanelStats, ReleaseKind, ScreenSettings,
 };
 use crate::error::DeviceError;
 use crate::recording::Transfer;
@@ -127,6 +127,13 @@ fn exercise(session: &mut Session, info: &Info) -> Result<Speeds, DeviceError> {
             layout: 1,
             shown: [true; 8],
             interval: 2,
+            cycle: [1, 6, 0, 0, 0, 0, 0],
+            cycle_interval: 5,
+            overlay: Some(Overlay {
+                color: Rgb::new(255, 255, 255),
+                x: 0,
+                y: 0,
+            }),
         })?;
         panel.show_stats(&PanelStats::default())?;
     }

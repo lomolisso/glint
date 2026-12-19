@@ -8,8 +8,8 @@ The devices that use it are under [Supported hardware](../hardware.md).
 | [`corsair-hub`](#corsair-hub) | Commander Core, Core XT | Per LED | Yes | Coolant, probes | |
 | [`corsair-lcd`](#corsair-lcd) | LCD cap | | | | Pictures |
 | [`corsair-ddr5`](#corsair-ddr5) | Dominator DDR5 memory | Per LED | | | |
-| [`gigabyte-gpu`](#gigabyte-gpu) | AORUS graphics cards | One color | | | |
-| [`aorus-lcd`](#aorus-lcd) | LCD Edge View | | | | Built-in layouts |
+| [`gigabyte-gpu`](#gigabyte-gpu) | AORUS graphics cards | Per LED on fan rings, else per area | | | |
+| [`aorus-lcd`](#aorus-lcd) | LCD Edge View | | | | Built-in layouts, stored pictures |
 | [`msi-mystic-185`](#msi-mystic-185) | MSI motherboards | Per LED | | | |
 
 > [!NOTE]
@@ -55,10 +55,13 @@ Reference: OpenRGB, and a log of the vendor software on an RTX 4090 MASTER, atta
 
 - Every check of this controller needs a write. glint does it only on the adapter and address in the
   data file, after all four PCI IDs match.
-- glint sends three commands: the version query, the mode for a fixed color, and one color for the
-  whole card. It never sends effects or the command that saves.
-- The mode goes out once, before the first color. Until then the card runs its own effect and ignores
-  colors. The log starts after that command, so its bytes come from the vendor software itself.
+- glint sends the version query, the mode for a fixed color, and colors. It never sends effects or the
+  command that saves.
+- The mode goes out before the first color. Until then the card runs its own effect and ignores colors.
+  The log starts after that command, so its bytes come from the vendor software itself.
+- While all LEDs have the same color, glint sends one color for the whole card. After the first frame
+  with different colors it sends each changed area by itself: the mode for this area, then its colors.
+- The vendor software saves after it sets areas. glint leaves that out.
 - After a wrong answer or a failed write it stops and does not try again.
 - Read [Known risks](../guide/safety.md#known-risks) before you enable it.
 - Release: `none`.

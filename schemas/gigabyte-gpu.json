@@ -68,6 +68,26 @@
     "protocol-params"
   ],
   "$defs": {
+    "Area": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "Number of the area in the protocol: 3, 5 or 6.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name"
+      ]
+    },
     "CoolingRule": {
       "description": "Role and limits of one cooling channel.",
       "type": "object",
@@ -289,6 +309,23 @@
     },
     "Params": {
       "type": "object",
+      "properties": {
+        "areas": {
+          "description": "Lights with one color each, next to the rings.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Area"
+          }
+        },
+        "rings": {
+          "description": "Number of fan rings with 8 colors each. Without it the card has one color.",
+          "type": "integer",
+          "format": "uint8",
+          "default": 0,
+          "maximum": 255,
+          "minimum": 0
+        }
+      },
       "additionalProperties": false
     },
     "Role": {

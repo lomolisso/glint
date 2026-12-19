@@ -3,7 +3,7 @@
 use std::fs;
 use std::time::Duration;
 
-use glint_client::types::{Light, Look, Panel, Screen, Segment, SensorRef, State};
+use glint_client::types::{Light, Look, Overlay, Panel, Screen, Segment, SensorRef, State};
 use glint_core::Rgb;
 use glint_core::device::PanelStats;
 
@@ -237,10 +237,7 @@ fn values(panel: Panel) -> Look {
 fn panel() -> Panel {
     Panel {
         device: "toy-panel".into(),
-        layout: None,
-        values: None,
-        interval: None,
-        on: None,
+        ..Panel::default()
     }
 }
 
@@ -441,4 +438,65 @@ fn a_real_card_can_be_read() {
     let stats = crate::panels::Cards::default().read(&card).unwrap();
     println!("{stats:?}");
     assert!(stats.temperature > 0 && stats.watts > 0);
+}
+
+#[test]
+fn layouts_take_turns_and_values_lie_over_the_animation() {
+    let rig = Rig::new(&["toy-panel"]);
+    let (mut bench, _) = started(&rig);
+    let shared = bench.shared.clone();
+    let over = |x| Overlay {
+        color: Some("#ff0000".into()),
+        x: Some(x),
+        y: None,
+    };
+    let plain = panel();
+    let set = |panel: Panel| shared.scene.set(values(panel), &shared.board);
+    let wrong = |change: fn(&mut Panel)| {
+        let mut panel = plain.clone();
+        change(&mut panel);
+        set(panel).unwrap_err()
+    };
+    for (error, problem) in [
+        (wrong(|p| p.cycle = Some(vec![1])), "2 to 7"),
+        (wrong(|p| p.cycle = Some(vec![1, 1])), "2 to 7"),
+        (wrong(|p| p.cycle = Some(vec![1, 0])), "2 to 7"),
+        (wrong(|p| p.cycle = Some(vec![1, 9])), "no layout 9"),
+        (wrong(|p| p.cycle_interval = Some(5)), "needs `cycle`"),
+        (
+            wrong(|p| (p.cycle, p.layout) = (Some(vec![1, 6]), Some(1))),
+            "not both",
+        ),
+        (
+            wrong(|p| (p.cycle, p.cycle_interval) = (Some(vec![1, 6]), Some(0))),
+            "at least 1",
+        ),
+        (
+            wrong(|p| p.overlay = Some(Overlay::default())),
+            "no stored picture",
+        ),
+    ] {
+        assert!(error.contains(problem), "{error}");
+    }
+    let animation = |x| Panel {
+        layout: Some(6),
+        overlay: Some(over(x)),
+        ..panel()
+    };
+    assert!(set(animation(4)).unwrap_err().contains("inside of 4x4"));
+    let inside = Panel {
+        overlay: Some(Overlay {
+            y: Some(3),
+            ..over(3)
+        }),
+        ..animation(3)
+    };
+    set(inside).unwrap();
+    set(Panel {
+        cycle: Some(vec![1, 6]),
+        ..plain.clone()
+    })
+    .unwrap();
+    bench.settle();
+    assert_eq!(bench.status("toy-panel").error, None);
 }

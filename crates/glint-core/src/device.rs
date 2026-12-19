@@ -209,6 +209,20 @@ pub struct PanelSettings {
     pub shown: [bool; 8],
     /// Seconds per value.
     pub interval: u8,
+    /// Layouts that take turns instead of `layout`, 0 for the unused places at the end.
+    pub cycle: [u8; 7],
+    /// Seconds per layout of `cycle`.
+    pub cycle_interval: u8,
+    /// How values are drawn over a stored picture or animation.
+    pub overlay: Option<Overlay>,
+}
+
+/// Place and color of the values over a stored picture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Overlay {
+    pub color: Rgb,
+    pub x: u16,
+    pub y: u16,
 }
 
 /// What a panel can show and store.

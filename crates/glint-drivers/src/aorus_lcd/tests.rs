@@ -2,12 +2,12 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use glint_core::bus::Match;
-use glint_core::device::{PanelSettings, PanelStats, Progress, Upload};
+use glint_core::device::{Overlay, PanelSettings, PanelStats, Progress, Upload};
 use glint_core::recording::{Kind, Transfer, unhex};
 use glint_core::testing::Fake;
 use glint_core::testing::suite::{Fixture, Mark};
 use glint_core::transport::I2cIo;
-use glint_core::{Device, DeviceError, TransportError};
+use glint_core::{Device, DeviceError, Rgb, TransportError};
 use proptest::prelude::*;
 
 use super::picture::{self, tests::frame};
@@ -25,6 +25,9 @@ const SETTINGS: PanelSettings = PanelSettings {
     layout: 1,
     shown: [true, false, false, true, false, false, false, true],
     interval: 1,
+    cycle: [0; 7],
+    cycle_interval: 0,
+    overlay: None,
 };
 
 const STATS: PanelStats = PanelStats {
@@ -86,9 +89,11 @@ fn mark(transfer: &Transfer) -> Option<Mark> {
     }
     let parameters = match data[0] {
         0xd6 | 0xd7 | 0xde | 0xdf => 0,
-        0xe5 if (1..=7).contains(&data[5]) => 1,
+        0xe5 if (1..=7).contains(&data[5]) || data[5] == 10 => 1,
         0xe7 if [1, 2].contains(&data[5]) => 1,
         0xe1 => 9,
+        0xea if [1, 2].contains(&data[5]) => 13,
+        0xf3 => 8,
         0xe3 => 13,
         _ => return Some(Mark::Persistent),
     };
@@ -300,7 +305,7 @@ fn after_a_bus_error_nothing_is_sent_until_a_new_start() {
 
 #[test]
 fn the_fixture_marks_forbidden_traffic() {
-    let allowed = [0xd6, 0xd7, 0xde, 0xdf, 0xe1, 0xe3, 0xe5, 0xe7];
+    let allowed = [0xd6, 0xd7, 0xde, 0xdf, 0xe1, 0xe3, 0xe5, 0xe7, 0xea, 0xf3];
     for opcode in 0..=u8::MAX {
         let mut data = wire::layout(1);
         data[0] = opcode;
@@ -314,7 +319,7 @@ fn the_fixture_marks_forbidden_traffic() {
     };
     assert!(persistent(&[0; 256]), "a raw page");
     assert!(persistent(&wire::power(true)[..8]), "a short command");
-    assert!(persistent(&wire::layout(10)), "takes turns");
+    assert!(persistent(&wire::layout(8)), "an unknown layout");
     assert!(persistent(&wire::upload(true)), "an upload");
 }
 
@@ -558,5 +563,80 @@ fn a_broken_write_never_turns_values_into_commands() {
                 assert!(recovered || !watchdog, "write {write}, {bytes} bytes");
             }
         }
+    }
+}
+
+/// Bytes as in the vendor's program, `GvLcdApi.SetLoop`.
+#[test]
+fn layouts_take_turns() {
+    let packet = wire::cycle([1, 2, 0, 0, 0, 0, 0], 5);
+    assert_eq!(packet[..9], [0xf3, 0xcb, 0x55, 0xac, 0x38, 5, 1, 2, 0]);
+
+    let fake = panel(FIRMWARE, IDLE);
+    let settings = PanelSettings {
+        cycle: [1, 6, 7, 0, 0, 0, 0],
+        cycle_interval: 10,
+        ..SETTINGS
+    };
+    configure(started(&fake).as_mut(), settings).unwrap();
+    let sent: Vec<_> = fake.log().into_iter().skip(INIT).collect();
+    assert_eq!(sent[0].data[..9], [0xf3, 0xcb, 0x55, 0xac, 0x38, 10, 1, 6, 7]);
+    assert_eq!(sent[1].data[..6], [0xe5, 0xcb, 0x55, 0xac, 0x38, 10]);
+
+    for (cycle, cycle_interval) in [
+        ([1, 8, 0, 0, 0, 0, 0], 5),
+        ([1, 0, 2, 0, 0, 0, 0], 5),
+        ([0, 1, 0, 0, 0, 0, 0], 5),
+        ([1, 2, 0, 0, 0, 0, 0], 0),
+    ] {
+        let fake = panel(FIRMWARE, IDLE);
+        let settings = PanelSettings {
+            cycle,
+            cycle_interval,
+            ..SETTINGS
+        };
+        assert!(configure(started(&fake).as_mut(), settings).is_err());
+        assert_eq!(fake.calls(), INIT, "{cycle:?}");
+    }
+}
+
+/// Bytes as in the vendor's program, `GvLcdApi.SetImageTpl`.
+#[test]
+fn values_are_drawn_over_the_animation_until_a_look_without_them() {
+    let over = Overlay {
+        color: Rgb::new(0xff, 0x10, 0x20),
+        x: 300,
+        y: 64,
+    };
+    let fake = panel(FIRMWARE, IDLE);
+    let mut device = started(&fake);
+    let overlays = || -> Vec<Vec<u8>> {
+        let log = fake.log().into_iter().filter(|t| t.data[0] == 0xea);
+        log.map(|t| t.data[5..18].to_vec()).collect()
+    };
+    let animation = PanelSettings {
+        layout: 6,
+        ..SETTINGS
+    };
+    configure(device.as_mut(), animation).unwrap();
+    assert!(overlays().is_empty(), "only a look with an overlay sends it");
+    let with = PanelSettings {
+        overlay: Some(over),
+        ..animation
+    };
+    configure(device.as_mut(), with).unwrap();
+    let on = vec![1, 0xff, 0x10, 0x20, 0, 0, 1, 64, 1, 44, 0, 64, 1];
+    assert_eq!(overlays(), [on]);
+    configure(device.as_mut(), SETTINGS).unwrap();
+    configure(device.as_mut(), SETTINGS).unwrap();
+    assert_eq!(overlays().len(), 2, "it is ended once");
+    assert_eq!(overlays()[1][12], 0);
+
+    for (x, y) in [(320, 0), (0, 170)] {
+        let calls = fake.calls();
+        let overlay = Some(Overlay { x, y, ..over });
+        let outside = PanelSettings { overlay, ..with };
+        assert!(configure(device.as_mut(), outside).is_err());
+        assert_eq!(fake.calls(), calls);
     }
 }

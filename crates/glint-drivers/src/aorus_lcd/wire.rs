@@ -4,7 +4,8 @@
 
 use std::time::Duration;
 
-use glint_core::device::{PanelStats, Upload};
+use glint_core::Rgb;
+use glint_core::device::{Overlay, PanelStats, Upload};
 
 use super::picture::page_count;
 
@@ -12,11 +13,12 @@ use super::picture::page_count;
 pub type Packet = [u8; 256];
 
 /// Three with live values, the stored picture, text and animation, and a clock.
-/// 10 takes turns between layouts, which glint does not support.
 pub const LAYOUTS: [u8; 7] = [1, 2, 3, PICTURE, 5, ANIMATION, 7];
 pub const STORED: [u8; 3] = [PICTURE, 5, ANIMATION];
 pub const PICTURE: u8 = 4;
 pub const ANIMATION: u8 = 6;
+/// Takes turns between the layouts that [`cycle`] names.
+pub const CYCLE: u8 = 10;
 
 /// Second to fifth byte of every command.
 const MARK: [u8; 4] = [0xcb, 0x55, 0xac, 0x38];
@@ -64,6 +66,27 @@ pub fn power(on: bool) -> Packet {
 
 pub fn layout(number: u8) -> Packet {
     packet(0xe5, &[number])
+}
+
+/// Which layouts take turns, and the seconds for each.
+pub fn cycle(layouts: [u8; 7], interval: u8) -> Packet {
+    let [a, b, c, d, e, f, g] = layouts;
+    packet(0xf3, &[interval, a, b, c, d, e, f, g])
+}
+
+/// Draws the values over the stored picture or animation, or stops that. The four zeros and 320 are
+/// the place of the picture itself, as the vendor's program sends it.
+pub fn overlay(animation: bool, overlay: Option<Overlay>) -> Packet {
+    let on = u8::from(overlay.is_some());
+    let Overlay { color, x, y } = overlay.unwrap_or(Overlay {
+        color: Rgb::new(255, 255, 255),
+        x: 146,
+        y: 64,
+    });
+    let kind = if animation { 1 } else { 2 };
+    let ([x, x_low], [y, y_low]) = (x.to_be_bytes(), y.to_be_bytes());
+    let Rgb { r, g, b } = color;
+    packet(0xea, &[kind, r, g, b, 0, 0, 1, 64, x, x_low, y, y_low, on])
 }
 
 /// Which values take turns, and the seconds for each.

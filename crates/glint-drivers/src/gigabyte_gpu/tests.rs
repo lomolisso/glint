@@ -23,12 +23,13 @@ fn card(reply: [u8; 4]) -> Fake {
     Fake::model(move |t| (t.kind == Kind::RawRead).then(|| reply.to_vec()))
 }
 
-/// Only the probe, the fixed color mode and the color of the whole card are allowed. Everything else
-/// counts as permanent: `aa` saves, other `88`, `b0` and `b1` set effects and zones, `ac` is unknown.
+/// Only the probe, the fixed color mode and colors are allowed. Everything else counts as permanent:
+/// `aa` saves, other `88` start effects, `ac` is unknown.
 fn mark(transfer: &Transfer) -> Option<Mark> {
     match (transfer.kind, transfer.data.as_slice()) {
         (Kind::RawRead, _) | (Kind::RawWrite, [0xab, 0, 0, 0, 0, 0, 0, 0]) => None,
-        (Kind::RawWrite, [0x40, _, _, _, 0, 0, 0, 0] | [0x88, 1, 5, 99, 0, 1, 0, 0]) => {
+        (Kind::RawWrite, [0x40, _, _, _, 0, 0, 0, 0] | [0x88, 1, 5, 99, 0, 1..=6, 0, 0])
+        | (Kind::RawWrite, [0xb0..=0xbb, 1, ..] | [0xbc..=0xbe, 0, _, _, _, 0, 0, 0]) => {
             Some(Mark::Lighting)
         }
         _ => Some(Mark::Persistent),
@@ -40,8 +41,11 @@ fn device(fake: &Fake) -> Box<dyn Device> {
 }
 
 fn show(device: &mut dyn Device, color: Rgb) -> Result<(), DeviceError> {
-    device.lighting().unwrap().set_leds(&[color])
+    device.lighting().unwrap().set_leds(&[color; LEDS])
 }
+
+/// Three rings and three areas.
+const LEDS: usize = 27;
 
 fn sent(fake: &Fake) -> Vec<String> {
     fake.log().iter().map(ToString::to_string).collect()
@@ -153,7 +157,7 @@ fn a_frame_of_the_wrong_size_changes_nothing() {
     let fake = card(REPLY);
     let mut device = device(&fake);
     device.init().unwrap();
-    for leds in [&[][..], &[Rgb::BLACK; 2]] {
+    for leds in [&[][..], &[Rgb::BLACK; LEDS + 1]] {
         assert!(device.lighting().unwrap().set_leds(leds).is_err());
     }
     assert_eq!(fake.calls(), 2);
@@ -162,12 +166,12 @@ fn a_frame_of_the_wrong_size_changes_nothing() {
 
 #[test]
 fn the_fixture_marks_forbidden_commands() {
-    for command in [0xaa, 0x88, 0xb0, 0xb1, 0xac] {
+    for command in [0xaa, 0x88, 0xac, 0xbf] {
         let transfer = Transfer::new(Kind::RawWrite, [command, 1, 0, 99, 0, 1, 0, 0]);
         assert_eq!(mark(&transfer), Some(Mark::Persistent), "{command:02x}");
     }
     for effect in 2..=0x10 {
-        let mut mode = wire::FIXED_COLOR;
+        let mut mode = wire::fixed_color(wire::ALL);
         mode[1] = effect;
         let transfer = Transfer::new(Kind::RawWrite, mode);
         assert_eq!(mark(&transfer), Some(Mark::Persistent), "{effect:02x}");
@@ -190,5 +194,82 @@ fn shipped_files_name_the_address_of_the_lights() {
             "{}",
             entry.info.id
         );
+    }
+}
+
+/// The bytes follow the vendor's program, `GvLedLib.dll`, without its last command, which saves.
+#[test]
+fn rings_and_areas_have_their_own_colors() {
+    let fake = card(REPLY);
+    let mut device = device(&fake);
+    let info = device.init().unwrap();
+    let zones: Vec<_> = info.zones.iter().map(|z| (&*z.name, z.leds)).collect();
+    let rings = [("Fan 1", 8), ("Fan 2", 8), ("Fan 3", 8)];
+    assert_eq!(zones[..3], rings);
+    assert_eq!(zones[3..], [("Front", 1), ("Side", 1), ("Back", 1)]);
+
+    let mut leds: Vec<Rgb> = (1..=27).map(|n| Rgb::new(n, 0, 0xf0)).collect();
+    let mut set = |leds: &[Rgb]| {
+        let before = sent(&fake).len();
+        device.lighting().unwrap().set_leds(leds).unwrap();
+        sent(&fake).split_off(before)
+    };
+    let all = set(&leds);
+    assert_eq!(all.len(), 1 + 12 + 2 + 3 + 2);
+    assert_eq!(
+        all[..3],
+        [
+            "raw-write 8 88 01 05 63 00 02",
+            "raw-write 8 b0 01 01 00 f0 02 00 f0",
+            "raw-write 8 b1 01 03 00 f0 04 00 f0",
+        ]
+    );
+    assert_eq!(
+        all[12..],
+        [
+            "raw-write 8 bb 01 17 00 f0 18 00 f0",
+            "raw-write 8 88 01 05 63 00 03",
+            "raw-write 8 bd 00 19 00 f0",
+            "raw-write 8 88 01 05 63 00 06",
+            "raw-write 8 be 00 1a 00 f0",
+            "raw-write 8 88 01 05 63 00 06",
+            "raw-write 8 88 01 05 63 00 05",
+            "raw-write 8 bc 00 1b 00 f0",
+        ]
+    );
+
+    assert!(set(&leds).is_empty(), "nothing changed");
+    leds[26] = Rgb::new(9, 9, 9);
+    let back = ["raw-write 8 88 01 05 63 00 05", "raw-write 8 bc 00 09 09 09"];
+    assert_eq!(set(&leds), back);
+    // The card does not go back to one color for all, so that modes do not alternate.
+    assert_eq!(set(&[Rgb::BLACK; LEDS]).len(), 20);
+}
+
+#[test]
+fn a_card_without_rings_has_one_color() {
+    let file = FILE.split("rings = 3").next().unwrap();
+    let mut device = open(Box::new(card(REPLY)), file).unwrap();
+    let info = device.init().unwrap();
+    assert_eq!((&*info.zones[0].name, info.zones[0].leds), ("Card", 1));
+    assert_eq!(info.zones.len(), 1);
+}
+
+#[test]
+fn mistakes_in_the_areas_are_found() {
+    use glint_core::data::Params as _;
+    let area = |id, name: &str| super::Area {
+        id,
+        name: name.into(),
+    };
+    for (rings, areas, problem) in [
+        (4, vec![], "0 to 3"),
+        (0, vec![area(3, "a")], "needs `rings`"),
+        (3, vec![area(2, "a")], "use 3, 5 or 6"),
+        (3, vec![area(3, "a"), area(3, "b")], "twice"),
+        (3, vec![area(3, "a"), area(5, "a")], "twice"),
+    ] {
+        let error = super::Params { rings, areas }.validate().unwrap_err();
+        assert!(error.contains(problem), "{error}");
     }
 }

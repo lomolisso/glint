@@ -138,5 +138,5 @@ glint's own, because it differs on purpose: speeds come before lights, for examp
 | Lowest pump speed | OpenLinkHub allows 20 percent on the Core XT | 50 percent on every hub |
 | Release | OpenLinkHub does not read the reply, and does nothing after a crash | Reply checked, also after a crash |
 | Last packet of a picture | OpenLinkHub leaves out the final flag if the size is a multiple of 1016 | Always flagged |
-| Graphics card lights | OpenRGB probes every adapter and sets five zones | One adapter, one color for the card |
+| Graphics card lights | OpenRGB probes every adapter and sets five zones | One adapter, and the areas that the vendor software uses |
 | Memory identification | OpenRGB can read memory contents over the bus | Only through the kernel driver |

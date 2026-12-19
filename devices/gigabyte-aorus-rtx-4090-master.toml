@@ -18,3 +18,10 @@ adapter = "NVIDIA i2c adapter 1"
 address = 0x71
 
 [protocol-params]
+rings = 3
+# The names follow the drawing in the vendor's program.
+areas = [
+    { id = 3, name = "Front" },
+    { id = 6, name = "Side" },
+    { id = 5, name = "Back" },
+]

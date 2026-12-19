@@ -113,7 +113,7 @@ pub struct Screen {
 }
 
 /// Live values on a panel that draws them by itself.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Panel {
     pub device: String,
@@ -126,6 +126,27 @@ pub struct Panel {
     pub interval: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on: Option<bool>,
+    /// Layouts that take turns. Replaces `layout`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cycle: Option<Vec<u8>>,
+    /// Seconds per layout.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cycle_interval: Option<u8>,
+    /// How values are drawn over the stored picture or animation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub overlay: Option<Overlay>,
+}
+
+/// Color and place of values over a stored picture, in pixels from the top left.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Overlay {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub y: Option<u16>,
 }
 
 /// Everything that can be seen. The same names are used in look files.

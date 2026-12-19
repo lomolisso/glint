@@ -64,7 +64,22 @@ type Screen (device: string, picture: string, brightness: ?int, rotation: ?int)
 # Live values on a panel of a graphics card. `values` are `temperature`, `core-clock`, `core-load`,
 # `fan-speed`, `memory-clock`, `memory-load` and `power`, all of them if left out. They take turns,
 # each for `interval` seconds. Layouts that show a stored picture have none unless they are named.
-type Panel (device: string, layout: ?int, values: ?[]string, interval: ?int, on: ?bool)
+#
+# `cycle` names 2 to 7 layouts that take turns instead of `layout`, each for `cycle_interval` seconds.
+# `overlay` says how values are drawn over the stored picture or animation.
+type Panel (
+  device: string,
+  layout: ?int,
+  values: ?[]string,
+  interval: ?int,
+  on: ?bool,
+  cycle: ?[]int,
+  cycle_interval: ?int,
+  overlay: ?Overlay
+)
+
+# `x` and `y` are pixels from the top left.
+type Overlay (color: ?string, x: ?int, y: ?int)
 
 # Everything that can be seen. LEDs that no light mentions are off, except on devices with a risk,
 # which get nothing then.

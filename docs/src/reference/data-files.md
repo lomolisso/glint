@@ -109,7 +109,14 @@ One `[[cooling]]` section per channel, only for protocols with cooling.
 | `jrgb-slot` | Position of the 12 V header in the onboard color packet, 0 to 10, if the board has one |
 | `headers` | Addressable headers: `jrainbow1`, `jrainbow2`, `jrainbow3` |
 
-### `gigabyte-gpu` and `aorus-lcd`
+### `gigabyte-gpu`
+
+| Key | Meaning |
+|---|---|
+| `rings` | Fan rings with 8 colors each, at most 3. Without it the whole card has one color |
+| `areas` | Lights with one color each, as `{ id = 3, name = "Front" }`. The protocol knows the areas 3, 5 and 6 |
+
+### `aorus-lcd`
 
 No parameters.
 
