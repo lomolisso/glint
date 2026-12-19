@@ -1,10 +1,13 @@
 //! Gigabyte graphics card lights (RGB Fusion 2). One color for the whole card.
 //!
-//! Ported from OpenRGB (GPL-2.0-or-later), `GigabyteRGBFusion2GPUController`.
+//! Ported from OpenRGB (GPL-2.0-or-later), `GigabyteRGBFusion2GPUController`. The order of the commands
+//! follows the vendor's program, which sets the mode once and not before every color.
 
 #[cfg(test)]
 pub(crate) mod tests;
 pub mod wire;
+
+use std::time::Duration;
 
 use glint_core::data;
 use glint_core::device::{Lighting, Zone};
@@ -39,6 +42,9 @@ fn open(io: Box<dyn I2cIo>, file: &str) -> Result<Box<dyn Device>, DeviceError> 
         stopped: false,
     }))
 }
+
+/// The vendor's program waits as long after the mode.
+const MODE_TIME: Duration = Duration::from_millis(10);
 
 struct Lights {
     io: Box<dyn I2cIo>,
@@ -106,7 +112,14 @@ impl Lighting for Lights {
             )));
         };
         if self.shown != Some(color) {
-            self.talk(|io| Ok(io.write(&wire::color(color))?))?;
+            let first = self.shown.is_none();
+            self.talk(|io| {
+                if first {
+                    io.write(&wire::FIXED_COLOR)?;
+                    io.pause(MODE_TIME);
+                }
+                Ok(io.write(&wire::color(color))?)
+            })?;
             self.shown = Some(color);
         }
         Ok(())

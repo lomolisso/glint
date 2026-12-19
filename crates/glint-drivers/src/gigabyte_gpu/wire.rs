@@ -16,6 +16,11 @@ pub fn version(reply: [u8; 4]) -> Option<String> {
     }
 }
 
+/// Ends the effect that the card runs by itself, or it ignores colors. Mode 1 is a fixed color, then
+/// speed, brightness in percent up to 99, a flag and zone 1. Not saved. These are the exact bytes
+/// that the vendor's program sends to this controller before the first color.
+pub const FIXED_COLOR: [u8; 8] = [0x88, 1, 5, 99, 0, 1, 0, 0];
+
 /// One color for the whole card, not saved. Byte 4 is the zone, 0 for all.
 pub fn color(c: Rgb) -> [u8; 8] {
     [0x40, c.r, c.g, c.b, 0, 0, 0, 0]

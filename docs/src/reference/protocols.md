@@ -55,8 +55,10 @@ Reference: OpenRGB, and a log of the vendor software on an RTX 4090 MASTER, atta
 
 - Every check of this controller needs a write. glint does it only on the adapter and address in the
   data file, after all four PCI IDs match.
-- glint sends two commands: the version query, and one color for the whole card. It never sends
-  effects or the command that saves.
+- glint sends three commands: the version query, the mode for a fixed color, and one color for the
+  whole card. It never sends effects or the command that saves.
+- The mode goes out once, before the first color. Until then the card runs its own effect and ignores
+  colors. The log starts after that command, so its bytes come from the vendor software itself.
 - After a wrong answer or a failed write it stops and does not try again.
 - Read [Known risks](../guide/safety.md#known-risks) before you enable it.
 - Release: `none`.

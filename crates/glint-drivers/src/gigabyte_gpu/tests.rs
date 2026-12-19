@@ -8,7 +8,7 @@ use super::{open, wire};
 
 const FILE: &str = include_str!("../../../../devices/gigabyte-aorus-rtx-4090-master.toml");
 
-/// Reply of an RTX 4080 AORUS MASTER. The one of the 4090 is not known yet.
+/// Reply of an RTX 4090 AORUS MASTER. The 4080 gives the same.
 const REPLY: [u8; 4] = [0xab, 0x10, 0x52, 0x07];
 
 pub fn fixtures() -> Vec<Fixture> {
@@ -23,12 +23,14 @@ fn card(reply: [u8; 4]) -> Fake {
     Fake::model(move |t| (t.kind == Kind::RawRead).then(|| reply.to_vec()))
 }
 
-/// Only the probe and the color of the whole card are known to be harmless. Everything else counts
-/// as permanent: `aa` saves, `88`, `b0` and `b1` set modes and zones, `ac` is unknown.
+/// Only the probe, the fixed color mode and the color of the whole card are allowed. Everything else
+/// counts as permanent: `aa` saves, other `88`, `b0` and `b1` set effects and zones, `ac` is unknown.
 fn mark(transfer: &Transfer) -> Option<Mark> {
     match (transfer.kind, transfer.data.as_slice()) {
         (Kind::RawRead, _) | (Kind::RawWrite, [0xab, 0, 0, 0, 0, 0, 0, 0]) => None,
-        (Kind::RawWrite, [0x40, _, _, _, 0, 0, 0, 0]) => Some(Mark::Lighting),
+        (Kind::RawWrite, [0x40, _, _, _, 0, 0, 0, 0] | [0x88, 1, 5, 99, 0, 1, 0, 0]) => {
+            Some(Mark::Lighting)
+        }
         _ => Some(Mark::Persistent),
     }
 }
@@ -46,7 +48,8 @@ fn sent(fake: &Fake) -> Vec<String> {
 }
 
 /// Traffic of the vendor's program on this card, from OpenRGB issue 2959: off, static red, green
-/// and blue, then three steps of a pulse.
+/// and blue, then three steps of a pulse. That recording starts after the mode was set, so the
+/// mode comes from the program itself.
 #[test]
 fn colors_match_the_vendor_program() {
     let fake = card(REPLY);
@@ -69,6 +72,7 @@ fn colors_match_the_vendor_program() {
         [
             "raw-write 8 ab",
             "raw-read 4 ab 10 52 07",
+            "raw-write 8 88 01 05 63 00 01",
             "raw-write 8 40",
             "raw-write 8 40 ff",
             "raw-write 8 40 00 ff",
@@ -110,10 +114,10 @@ fn nothing_is_sent_after_a_bad_probe() {
     }
 }
 
-/// Call 0 is the probe, call 1 its reply, call 2 the first color.
+/// Call 0 is the probe, call 1 its reply, call 2 the mode, call 3 the first color.
 #[test]
 fn nothing_is_sent_after_a_failed_call() {
-    for failing in 0..3 {
+    for failing in 0..4 {
         let fake = card(REPLY).fail_at(failing);
         let mut device = device(&fake);
         let result = device
@@ -134,12 +138,14 @@ fn an_unchanged_color_is_sent_once() {
     device.init().unwrap();
     show(device.as_mut(), red).unwrap();
     show(device.as_mut(), red).unwrap();
-    assert_eq!(fake.calls(), 3);
+    assert_eq!(fake.calls(), 4);
+    show(device.as_mut(), Rgb::new(0, 0xff, 0)).unwrap();
+    assert_eq!(fake.calls(), 5, "the mode is set only once");
 
-    // After a suspend the color on the card is unknown.
+    // After a suspend the color and the mode of the card are unknown.
     device.init().unwrap();
     show(device.as_mut(), red).unwrap();
-    assert_eq!(fake.calls(), 6);
+    assert_eq!(fake.calls(), 9);
 }
 
 #[test]
@@ -157,8 +163,14 @@ fn a_frame_of_the_wrong_size_changes_nothing() {
 #[test]
 fn the_fixture_marks_forbidden_commands() {
     for command in [0xaa, 0x88, 0xb0, 0xb1, 0xac] {
-        let transfer = Transfer::new(Kind::RawWrite, [command, 1, 0, 0, 0, 0, 0, 0]);
+        let transfer = Transfer::new(Kind::RawWrite, [command, 1, 0, 99, 0, 1, 0, 0]);
         assert_eq!(mark(&transfer), Some(Mark::Persistent), "{command:02x}");
+    }
+    for effect in 2..=0x10 {
+        let mut mode = wire::FIXED_COLOR;
+        mode[1] = effect;
+        let transfer = Transfer::new(Kind::RawWrite, mode);
+        assert_eq!(mark(&transfer), Some(Mark::Persistent), "{effect:02x}");
     }
     let probe = Transfer::new(Kind::RawWrite, wire::PROBE);
     assert_eq!(mark(&probe), None);
