@@ -19,7 +19,7 @@ const COOLANT_CURVE: &str = "[[25, 30], [35, 60], [40, 100]]";
 const CPU_CURVE: &str = "[[50, 30], [70, 60], [85, 100]]";
 
 const HEADER: &str = "\
-# Written by `glint setup`. After a change, run `glint reload`.
+# Written by `glint setup`. After a change, run `sudo glint reload`.
 # A channel without a cooling policy runs at 100 percent. For a constant speed, use `fixed = 80`.
 ";
 
@@ -37,7 +37,9 @@ impl<'a> Machine<'a> {
     pub fn new(devices: &'a [Detected<'a>], sysfs: &Path) -> Self {
         let supported = devices
             .iter()
-            .filter_map(|d| Some((d.name.as_str(), d.entry?)));
+            .filter_map(|d| Some((d.name.as_str(), d.entry?)))
+            // The daemon cannot show anything on it yet.
+            .filter(|(_, entry)| entry.info.protocol != "aorus-lcd");
         Self {
             devices: supported.collect(),
             cpu: cpu_sensor(sysfs),
@@ -260,10 +262,14 @@ mod tests {
     fn a_whole_setup() {
         let core = "y\nfan\npump\nwhat\nnothing\n\n\n\n";
         let xt = "yes\nf\n\n\n\n\n\n";
-        let gpu = "n\nn\n";
+        let gpu = "n\n";
         let (config, questions) = run(&format!("{core}{xt}{gpu}7\n1\n"), true).unwrap();
         let config = config.unwrap();
-        toml::from_str::<toml::Table>(&config).unwrap();
+        let catalog = glint_drivers::catalog().unwrap();
+        let parsed = glint_daemon::config::parse(&config, &catalog).unwrap();
+        let hub = &parsed.devices["corsair-commander-core"];
+        assert_eq!(hub.enabled, Some(true));
+        assert_eq!((hub.roles.len(), hub.policies.len()), (2, 1), "{hub:?}");
         insta::assert_snapshot!("setup_questions", questions);
         insta::assert_snapshot!("setup_config", config);
     }

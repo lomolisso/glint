@@ -18,7 +18,7 @@ use glint_core::types::CONTROL_PERIOD;
 use glint_core::{DeviceError, Info, Rgb, Role, TransportError};
 
 use crate::board::SensorReading;
-use crate::config::DeviceConfig;
+use crate::config::{Config, DeviceConfig};
 use crate::mailbox::{Mail, Mailbox, Mode, Picture};
 use crate::owner;
 use crate::shared::Shared;
@@ -79,6 +79,7 @@ pub struct Worker {
     shared: Arc<Shared>,
     mailbox: Arc<Mailbox>,
     mode: Mode,
+    config: Arc<Config>,
     units: Vec<Unit>,
 }
 
@@ -94,6 +95,7 @@ impl Worker {
         Self {
             units: members.into_iter().map(unit).collect(),
             mode: Mode::Run,
+            config: shared.config(),
             mailbox,
             shared,
         }
@@ -114,15 +116,20 @@ impl Worker {
     /// new mail, or `None` after the stop.
     pub fn turn(&mut self, now: Instant) -> Option<Instant> {
         let (mode, mail) = self.mailbox.take();
+        let config = self.shared.config();
+        // Before a resume, or a device that was disabled meanwhile would start once more.
+        if mode == Mode::Run && !Arc::ptr_eq(&config, &self.config) {
+            self.config = config;
+            for unit in &mut self.units {
+                let _span = unit.span();
+                unit.reconfigure(now, self.shared.device_config(&unit.member.name));
+            }
+        }
         if mode != self.mode {
             for unit in &mut self.units {
                 let _span = unit.span();
                 match mode {
-                    Mode::Run => {
-                        // First, or a device that was disabled meanwhile would start once more.
-                        unit.reconfigure(now, self.shared.device_config(&unit.member.name));
-                        unit.resume(now);
-                    }
+                    Mode::Run => unit.resume(now),
                     Mode::Released | Mode::Stop => unit.release(),
                 }
             }
@@ -141,10 +148,6 @@ impl Worker {
             }
         }
         self.deliver(mail);
-        for unit in &mut self.units {
-            let _span = unit.span();
-            unit.reconfigure(now, self.shared.device_config(&unit.member.name));
-        }
         let worked = self.units.iter_mut().any(|unit| {
             let _span = unit.span();
             unit.work(now)
@@ -160,8 +163,11 @@ impl Worker {
     fn deliver(&mut self, mut mail: Mail) {
         for unit in &mut self.units {
             let name = &unit.member.name;
-            if let Some((at, duties)) = mail.duties.remove(name) {
-                unit.keeper.post(at, duties);
+            // Duties for an earlier session may come from temperatures of before a sleep.
+            if let Some(post) = mail.duties.remove(name)
+                && post.session == unit.session_number
+            {
+                unit.keeper.post(post.at, post.duties);
             }
             unit.picture = mail.pictures.remove(name).or(unit.picture.take());
             unit.frame = mail.frames.remove(name).or(unit.frame.take());
@@ -177,11 +183,15 @@ struct Unit {
     config: DeviceConfig,
     /// `None` while the device is missing, disabled or given up. Dropping it releases the device.
     session: Option<Session>,
+    /// Number of the current session on the board.
+    session_number: u64,
     /// When to start the device. `None` without a session means never.
     start_at: Option<Instant>,
     start_attempts: u32,
-    /// The node is gone, so look for the device first.
+    /// The device was not found, which was reported.
     lost: bool,
+    /// A device on a graphics card failed. It is left alone until the daemon starts again.
+    hung: bool,
 
     /// Counts failures also for a device without cooling. It then has no channels.
     keeper: Keeper,
@@ -215,9 +225,11 @@ impl Unit {
             markers,
             member,
             session: None,
+            session_number: 0,
             start_at: Some(now),
             start_attempts: 0,
             lost: false,
+            hung: false,
             keeper: Keeper::new(&[], now),
             restart: false,
             paused_until: now,
@@ -295,10 +307,14 @@ impl Unit {
             return self.publish(|d| d.state = State::Disabled);
         }
         if let Some(tool) = owner::other_tool(&self.shared.system.proc) {
-            let error = format!("{tool} is running, stop it and run `glint reload`");
+            let error = format!("{tool} is running, stop it and run `sudo glint reload`");
             return self.give_up(&error);
         }
-        if self.lost && !self.find() {
+        // Every time, because another device can have the node by now.
+        if !self.find() {
+            if !self.lost {
+                return self.lose(now);
+            }
             self.start_at = Some(now + RECONNECT);
             return;
         }
@@ -321,7 +337,7 @@ impl Unit {
         }
     }
 
-    /// Looks for a lost device, which can have another node now.
+    /// Looks the device up again, and notes its current node.
     fn find(&mut self) -> bool {
         let system = &self.shared.system;
         let found = (system.discover)().unwrap_or_else(|e| {
@@ -343,7 +359,8 @@ impl Unit {
         if self.is_lost(error) {
             return self.lose(now);
         }
-        if self.fragile() || self.start_attempts >= START_ATTEMPTS {
+        self.hung = self.fragile();
+        if self.hung || self.start_attempts >= START_ATTEMPTS {
             return self.give_up(&format!("did not start: {error}"));
         }
         tracing::warn!("did not start, trying again: {error}");
@@ -376,6 +393,7 @@ impl Unit {
         let asked = |id| {
             !roles.contains_key(&id) && rules.iter().find(|r| r.channel == id).is_none_or(|r| r.ask)
         };
+        let number = &mut self.session_number;
         self.shared.board.update(&self.member.name, |status| {
             let device = &mut status.device;
             device.state = State::Running;
@@ -423,6 +441,7 @@ impl Unit {
                 })
                 .collect();
             status.session += 1;
+            *number = status.session;
         });
     }
 
@@ -453,15 +472,13 @@ impl Unit {
         }
     }
 
-    /// Follows a new configuration. New roles need a new session, new policies do not.
+    /// Follows a configuration that was read again. New roles need a new session, new policies do
+    /// not. A device that was given up gets another chance.
     fn reconfigure(&mut self, now: Instant, config: DeviceConfig) {
-        if config == self.config {
-            return;
-        }
         let same = config.enabled == self.config.enabled && config.roles == self.config.roles;
         self.config = config;
-        let gave_up = self.session.is_none() && self.start_at.is_none();
-        if same || (gave_up && self.fragile()) {
+        let idle = self.session.is_none() && self.start_at.is_none();
+        if self.hung || (same && !idle) {
             return;
         }
         self.release();
@@ -526,6 +543,7 @@ impl Unit {
             return self.lose(now);
         }
         if self.fragile() {
+            self.hung = true;
             return self.give_up(&error.to_string());
         }
         match self.keeper.failed() {
@@ -598,16 +616,13 @@ impl Unit {
         let result = session.speeds();
         let ids: Vec<_> = session.channels().iter().map(|c| c.id()).collect();
         let speeds = result.as_deref().unwrap_or_default();
-        let stalled = self.keeper.observe(speeds);
-        for pump in &stalled {
+        for pump in self.keeper.observe(speeds) {
             tracing::error!("`{}` does not turn, held at 100 percent", pump.name);
         }
         self.publish(|device| {
             for (id, channel) in ids.iter().zip(&mut device.channels) {
                 channel.rpm = speeds.iter().find(|s| s.channel == *id).map(|s| s.rpm);
-                let turns = channel.rpm.is_some_and(|rpm| rpm > 0);
-                channel.stalled =
-                    stalled.iter().any(|s| s.channel == *id) || (channel.stalled && !turns);
+                channel.stalled = self.keeper.stalled(*id);
             }
         });
         match result {
@@ -741,11 +756,13 @@ impl Unit {
 
     /// A problem that does not stop the device. Logged once.
     fn note(&self, problem: &str) {
+        let mut new = false;
         self.publish(|device| {
-            if device.error.as_deref() != Some(problem) {
-                tracing::warn!("{problem}");
-                device.error = Some(problem.into());
-            }
+            new = device.error.as_deref() != Some(problem);
+            device.error = Some(problem.into());
         });
+        if new {
+            tracing::warn!("{problem}");
+        }
     }
 }

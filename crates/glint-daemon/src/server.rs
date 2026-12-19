@@ -1,21 +1,23 @@
 //! The API: Varlink on a Unix socket, one thread per client.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::{self, BufReader};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::Path;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use glint_client::types::{Look, State};
 use glint_client::wire::{self, Call, Reply};
 use glint_core::Rgb;
-use nix::unistd::{Group, chown};
+use nix::sys::socket::{getsockopt, sockopt::PeerCredentials};
+use nix::unistd::{Group, chown, geteuid};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::lock;
 use crate::mailbox::Mode;
 use crate::shared::{Shared, led_count};
 use crate::threads;
@@ -24,7 +26,9 @@ const INTERFACE: &str = "dev.glint.Control";
 const SERVICE: &str = "org.varlink.service";
 /// Members of this group may use the API.
 const GROUP: &str = "glint";
-const MAX_CLIENTS: usize = 32;
+const MAX_CLIENTS: usize = 64;
+/// Connections of one user, so that nobody can lock the others out.
+const MAX_PER_USER: usize = 16;
 /// A silent client is disconnected after this time.
 const IDLE: Duration = Duration::from_secs(600);
 /// A client that does not read its replies is disconnected after this time.
@@ -40,7 +44,7 @@ pub fn listen(path: &Path) -> io::Result<UnixListener> {
     }
     let listener = UnixListener::bind(path)?;
     match Group::from_name(GROUP) {
-        Ok(Some(group)) if nix::unistd::geteuid().is_root() => {
+        Ok(Some(group)) if geteuid().is_root() => {
             chown(path, None, Some(group.gid))?;
         }
         _ => tracing::warn!("no group `{GROUP}`, only root can use the API"),
@@ -49,9 +53,34 @@ pub fn listen(path: &Path) -> io::Result<UnixListener> {
     Ok(listener)
 }
 
+/// Root, or who runs the daemon. Not bound by the limits, so that the release before a sleep always
+/// gets through.
+fn is_owner(user: u32) -> bool {
+    user == 0 || user == geteuid().as_raw()
+}
+
+/// Connections by user.
+type Clients = Arc<Mutex<BTreeMap<u32, usize>>>;
+
+fn enter(clients: &Clients, user: u32) -> bool {
+    let mut clients = lock(clients);
+    let others = clients.iter().filter(|(user, _)| !is_owner(**user));
+    let all: usize = others.map(|(_, count)| count).sum();
+    let own = clients.entry(user).or_default();
+    let free = is_owner(user) || (*own < MAX_PER_USER && all < MAX_CLIENTS);
+    *own += usize::from(free);
+    free
+}
+
+fn leave(clients: &Clients, user: u32) {
+    if let Some(count) = lock(clients).get_mut(&user) {
+        *count = count.saturating_sub(1);
+    }
+}
+
 /// Accepts clients until the process ends.
 pub fn serve(shared: &Arc<Shared>, listener: &UnixListener) {
-    let clients = Arc::new(AtomicUsize::new(0));
+    let clients = Clients::default();
     let mut connection = 0;
     for stream in listener.incoming() {
         if shared.stopping() {
@@ -65,30 +94,46 @@ pub fn serve(shared: &Arc<Shared>, listener: &UnixListener) {
                 continue;
             }
         };
-        if clients.load(Ordering::SeqCst) >= MAX_CLIENTS {
-            tracing::warn!("more than {MAX_CLIENTS} clients, one was turned away");
+        let user = match getsockopt(&stream, PeerCredentials) {
+            Ok(peer) => peer.uid(),
+            Err(error) => {
+                tracing::warn!("client not accepted: {error}");
+                continue;
+            }
+        };
+        if !enter(&clients, user) {
+            tracing::warn!("too many clients, one of user {user} was turned away");
             continue;
         }
-        clients.fetch_add(1, Ordering::SeqCst);
         connection += 1;
         let (shared, count) = (shared.clone(), clients.clone());
         let events = shared.events.clone();
         let client = move || {
-            if let Err(error) = talk(&shared, connection, stream) {
+            let peer = Peer {
+                connection,
+                owner: is_owner(user),
+            };
+            if let Err(error) = talk(&shared, peer, stream) {
                 tracing::debug!("client {connection}: {error}");
             }
             shared.scene.end_connection(connection);
-            count.fetch_sub(1, Ordering::SeqCst);
+            leave(&count, user);
         };
         if let Err(error) = threads::spawn("client", events, client) {
             tracing::warn!("no thread for a client: {error}");
-            clients.fetch_sub(1, Ordering::SeqCst);
+            leave(&clients, user);
         }
     }
 }
 
+#[derive(Clone, Copy)]
+struct Peer {
+    connection: u64,
+    owner: bool,
+}
+
 /// Answers the calls of one client in order.
-fn talk(shared: &Shared, connection: u64, stream: UnixStream) -> io::Result<()> {
+fn talk(shared: &Shared, peer: Peer, stream: UnixStream) -> io::Result<()> {
     stream.set_read_timeout(Some(IDLE))?;
     stream.set_write_timeout(Some(SEND))?;
     let mut input = BufReader::new(&stream);
@@ -107,7 +152,7 @@ fn talk(shared: &Shared, connection: u64, stream: UnixStream) -> io::Result<()> 
             return Ok(());
         }
         let oneway = call.oneway;
-        let reply = match answer(shared, connection, call) {
+        let reply = match answer(shared, peer, call) {
             Ok(parameters) => Reply {
                 parameters,
                 ..Reply::default()
@@ -167,7 +212,7 @@ struct Description {
     interface: String,
 }
 
-fn answer(shared: &Shared, connection: u64, call: Call) -> Result<Value, Failure> {
+fn answer(shared: &Shared, peer: Peer, call: Call) -> Result<Value, Failure> {
     let (interface, method) = call.method.rsplit_once('.').unwrap_or_default();
     let nothing = json!({});
     match (interface, method) {
@@ -180,9 +225,14 @@ fn answer(shared: &Shared, connection: u64, call: Call) -> Result<Value, Failure
             Ok(nothing)
         }
         (INTERFACE, "SetFrame") => {
-            set_frame(shared, connection, read(call.parameters)?)?;
+            set_frame(shared, peer.connection, read(call.parameters)?)?;
             Ok(nothing)
         }
+        // These stop or change cooling, which no theme or script may do.
+        (INTERFACE, "Release" | "Resume" | "Reload") if !peer.owner => Err(Failure {
+            name: format!("{INTERFACE}.NotAllowed"),
+            parameters: nothing,
+        }),
         (INTERFACE, "Release") => {
             shared.change_mode(Mode::Released).map_err(invalid)?;
             Ok(nothing)
@@ -252,4 +302,23 @@ fn parse_colors(text: &str) -> Result<Vec<Rgb>, String> {
     }
     let color = |digits: &[u8; 6]| Rgb::try_from(format!("#{}", String::from_utf8_lossy(digits)));
     colors.iter().map(color).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nobody_can_lock_others_out() {
+        let clients = Clients::default();
+        let enter_all = |user| (0..100).filter(|_| enter(&clients, user)).count();
+        assert_eq!(enter_all(70_001), MAX_PER_USER);
+        assert_eq!(enter_all(70_002), MAX_PER_USER);
+        leave(&clients, 70_001);
+        assert_eq!(enter_all(70_001), 1);
+        let others: usize = (70_003..70_010).map(enter_all).sum();
+        assert_eq!(others, MAX_CLIENTS - 2 * MAX_PER_USER);
+        assert!(!enter(&clients, 70_020), "full");
+        assert_eq!(enter_all(0), 100, "but not for root");
+    }
 }

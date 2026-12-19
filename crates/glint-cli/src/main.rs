@@ -6,6 +6,7 @@ mod table;
 
 use std::fs;
 use std::io::{self, IsTerminal, Write};
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
@@ -69,11 +70,11 @@ enum Command {
     },
     /// Check a device data file
     Check { file: PathBuf },
-    /// Give all devices back to their own control, until `resume`
+    /// Give all devices back to their own control, until `resume`. For root
     Suspend,
-    /// Take control again
+    /// Take control again. For root
     Resume,
-    /// Make the daemon read its configuration again
+    /// Make the daemon read its configuration again. For root
     Reload,
     /// Return devices to their own control after a crash
     Release,
@@ -95,13 +96,17 @@ struct System {
 }
 
 fn main() -> Result<()> {
-    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("warn"));
-    tracing_subscriber::fmt()
-        .with_env_filter(filter)
-        .with_writer(io::stderr)
-        .without_time()
-        .init();
-    match run(Cli::parse().command) {
+    let command = Cli::parse().command;
+    // The crash release logs like the daemon.
+    if !matches!(command, Command::Release) {
+        let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("warn"));
+        tracing_subscriber::fmt()
+            .with_env_filter(filter)
+            .with_writer(io::stderr)
+            .without_time()
+            .init();
+    }
+    match run(command) {
         // The reader has seen enough, as in `glint scan | head`.
         Err(e) if is_broken_pipe(&e) => Ok(()),
         result => result,
@@ -142,7 +147,10 @@ fn run(command: Command) -> Result<()> {
         Command::Check { file } => check(&file),
         Command::Suspend => {
             Client::connect()?.release()?;
-            print("All devices control themselves now. `glint resume` takes control again.\n")
+            print(
+                "glint controls no device now. Devices that cannot be released keep their last lights.\n\
+                 `sudo glint resume` takes control again.\n",
+            )
         }
         Command::Resume => {
             Client::connect()?.resume()?;
@@ -211,14 +219,15 @@ fn run_setup(config: &Path, machine: &setup::Machine) -> Result<()> {
     };
     match create(config, &text) {
         Ok(()) => eprintln!(
-            "\nWrote {}. Start glint with `sudo systemctl enable --now glintd`.",
+            "\nWrote {}.\nStart glint with `sudo systemctl enable --now glintd`, or run \
+             `sudo glint reload` if it runs already.",
             config.display()
         ),
         Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
             eprintln!();
             print(&text)?;
             eprintln!(
-                "\nCopy what you need to {}, then run `glint reload`.",
+                "\nCopy what you need to {}, then run `sudo glint reload`.",
                 config.display()
             );
         }
@@ -239,7 +248,15 @@ fn create(path: &Path, text: &str) -> io::Result<()> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)?;
     }
-    fs::File::create_new(path)?.write_all(text.as_bytes())
+    // The daemon refuses a file that others can write, whatever the umask allows.
+    let mut options = fs::File::options();
+    let mut file = options
+        .write(true)
+        .create_new(true)
+        .mode(0o644)
+        .open(path)?;
+    file.set_permissions(fs::Permissions::from_mode(0o644))?;
+    file.write_all(text.as_bytes())
 }
 
 /// Names come from devices, so nothing in them may control the terminal.

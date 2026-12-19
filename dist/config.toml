@@ -1,5 +1,5 @@
 # Configuration of the glint daemon. Copy it to /etc/glint/config.toml.
-# `glint reload` reads it again. A mistake changes nothing and is reported.
+# `sudo glint reload` reads it again. A mistake changes nothing and is reported.
 # Remove the # in front of a setting to use it.
 
 # `glint scan` lists the names of your devices. Unverified and risky devices are only used if they

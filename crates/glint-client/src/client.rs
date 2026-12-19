@@ -30,6 +30,8 @@ pub enum Error {
     NoAccess(PathBuf),
     #[error("no device is called `{0}`. `glint status` lists the names.")]
     NoSuchDevice(String),
+    #[error("only root may do this, because it stops or changes cooling. Use `sudo`.")]
+    NotAllowed,
     /// The daemon refused the request and changed nothing.
     #[error("{0}")]
     Invalid(String),
@@ -146,7 +148,7 @@ impl Client {
         Ok(wire::write(self.stream.get_mut(), &call)?)
     }
 
-    /// Gives control of all devices back to them.
+    /// Gives control of all devices back to them. Only for root, like the next two.
     pub fn release(&mut self) -> Result<()> {
         self.command("Release", Value::Null)
     }
@@ -195,6 +197,7 @@ fn error(name: &str, parameters: &Value) -> Error {
     let text = |key: &str| parameters[key].as_str().unwrap_or("no details").to_string();
     match name {
         "dev.glint.Control.NoSuchDevice" => Error::NoSuchDevice(text("device")),
+        "dev.glint.Control.NotAllowed" => Error::NotAllowed,
         "dev.glint.Control.Invalid" => Error::Invalid(text("message")),
         other => Error::Mismatch(other.into()),
     }

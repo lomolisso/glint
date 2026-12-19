@@ -97,6 +97,9 @@ $ glint look apply look.toml
 `show` prints the current look in the format of a look file. `apply` replaces it. It stays after a
 restart. If the file has a mistake, nothing changes.
 
+The daemon keeps its own copy of each picture until another look is set, and `show` prints the path of
+that copy. Put the path of your own file back before you keep the output.
+
 ### Look files
 
 ```toml
@@ -137,11 +140,14 @@ zone of a present device, is an error.
 ## glint suspend and glint resume
 
 `suspend` gives all devices back to their own control while the daemon keeps running, for example
-before the computer sleeps. `resume` takes control again.
+before the computer sleeps. `resume` takes control again. Both need root.
+
+Memory modules and graphics card lights cannot be released. They keep their last colors.
 
 ## glint reload
 
-Makes the daemon read `/etc/glint/config.toml` again. If the file has a mistake, the old configuration
+Makes the daemon read `/etc/glint/config.toml` again. Needs root. A device that was given up gets
+another chance, except on a graphics card. If the file has a mistake, the old configuration
 stays in use and the mistake is printed.
 
 ## glint check
@@ -168,4 +174,4 @@ sudo glint release
 ```
 
 Returns the devices that a crashed daemon left behind. It finds them through the files the daemon
-stores before it takes control. While the daemon runs, use `glint suspend` instead.
+stores before it takes control. While the daemon runs, use `sudo glint suspend` instead.

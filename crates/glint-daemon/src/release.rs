@@ -5,6 +5,7 @@ use std::io;
 use std::thread;
 
 use anyhow::{Context, Result, bail};
+use glint_core::bus::Found;
 use glint_core::data::Detected;
 use glint_core::session::{self, Marker, Markers};
 use glint_core::{ReleaseKind, TransportError};
@@ -80,7 +81,7 @@ fn release_one(
     if can_be_released(&marker) {
         let device = detected
             .iter()
-            .find(|d| d.name == name && d.found.node() == marker.node && d.entry.is_some())
+            .find(|d| d.found.node() == marker.node && is_same(d, name))
             .ok_or_else(|| {
                 let node = marker.node.display();
                 format!("the device on {node} or its data file is gone")
@@ -95,6 +96,20 @@ fn release_one(
         tracing::warn!("{name}: no way back, the last state stays until power off");
     }
     markers.remove(name).map_err(|e| format!("marker: {e}"))
+}
+
+/// A HID node belongs to one device. Of two equal ones, the name can be the other's after a
+/// replug, such as `hub` instead of `hub-2`.
+fn is_same(detected: &Detected<'_>, name: &str) -> bool {
+    let Some(entry) = detected.entry else {
+        return false;
+    };
+    let copy = |rest: &str| {
+        let number = rest.strip_prefix('-');
+        rest.is_empty() || number.is_some_and(|n| n.bytes().all(|b| b.is_ascii_digit()))
+    };
+    let hid = matches!(detected.found, Found::Hid { .. });
+    detected.name == name || (hid && name.strip_prefix(&entry.info.id).is_some_and(copy))
 }
 
 fn can_be_released(marker: &Marker) -> bool {

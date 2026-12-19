@@ -100,6 +100,12 @@ impl Keeper {
         stalled
     }
 
+    /// Whether a pump counts as stalled, also after a restart of the device.
+    pub fn stalled(&self, id: u8) -> bool {
+        let mut channels = self.channels.iter();
+        channels.any(|c| c.info.id() == id && c.still >= STALL_READINGS)
+    }
+
     /// The duties to write now: changed ones, all of them every [`DUTY_RESEND`] and after a
     /// failure, and 100 percent once nothing was posted for [`DUTY_DEADLINE`]. Duties count as
     /// written only after [`Self::written`].

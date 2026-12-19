@@ -46,7 +46,7 @@ pub fn text(devices: &[Device]) -> String {
     }
     if devices.iter().any(|d| d.state == State::Disabled) {
         text += "\nDisabled devices get no data. Enable them in /etc/glint/config.toml, then run \
-                 `glint reload`.\n";
+                 `sudo glint reload`.\n";
     }
     if !unsupported.is_empty() {
         let count = unsupported.len();

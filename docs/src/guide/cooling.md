@@ -26,7 +26,7 @@ curve = { curve = [[25, 30], [35, 60], [40, 100]], sources = [{ device = { devic
 | `roles` | What is plugged in, `"fan"` or `"pump"`, by the channel names of the data file |
 | `cooling` | `fixed` in percent, or a `curve` with its `sources` |
 
-`glint reload` reads the file again. If it has a mistake, nothing changes and you see the reason. At
+`sudo glint reload` reads the file again. If it has a mistake, nothing changes and you see the reason. At
 the start of the daemon, a mistake means that it does not start, so devices stay in their own control.
 A device that is not plugged in is only a warning. The file must be writable by root only.
 

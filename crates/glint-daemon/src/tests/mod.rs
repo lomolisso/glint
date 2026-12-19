@@ -4,4 +4,5 @@ mod api;
 mod device;
 mod lifecycle;
 mod look;
+mod review;
 mod rig;

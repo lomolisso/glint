@@ -63,7 +63,7 @@ Two programs that talk to the same device disturb each other. Stop OpenLinkHub, 
 tools before you run glint on a device they control.
 
 The daemon refuses to start twice. It also takes no device while OpenLinkHub, OpenRGB,
-CoolerControl or liquidctl runs. Stop that program, then run `glint reload`.
+CoolerControl or liquidctl runs. Stop that program, then run `sudo glint reload`.
 
 ## When a device disappears
 
@@ -73,4 +73,4 @@ percent. A graphics card light that failed once is left alone until the daemon s
 ## Sleep
 
 `glint-sleep.service` gives all devices back before the computer sleeps and takes them again when it
-wakes up. `glint suspend` and `glint resume` do the same by hand.
+wakes up. `sudo glint suspend` and `sudo glint resume` do the same by hand.

@@ -4,7 +4,7 @@ expression: setup()
 ---
 exit: 0
 --- stdout ---
-# Written by `glint setup`. After a change, run `glint reload`.
+# Written by `glint setup`. After a change, run `sudo glint reload`.
 # A channel without a cooling policy runs at 100 percent. For a constant speed, use `fixed = 80`.
 
 [devices.corsair-elite-lcd-cap]
@@ -17,4 +17,4 @@ Corsair LCD cap for Elite Capellix coolers
   When glint stops, it controls itself again.
 Let glint control it? [y/N] 
 
-Copy what you need to etc/config.toml, then run `glint reload`.
+Copy what you need to etc/config.toml, then run `sudo glint reload`.

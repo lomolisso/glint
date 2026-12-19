@@ -19,8 +19,8 @@ with an interface file that describes every method. The `glint` command uses not
 | Through the API | Only in `/etc/glint/config.toml` |
 |---|---|
 | Lights and screens | Which devices glint uses |
-| Giving control back and taking it again | What is connected to each port |
-| Reading the configuration file again | Curves and speeds |
+| Giving control back, taking it again and reading the configuration again, for root only | What is connected to each port |
+| | Curves and speeds |
 
 So a theme or script can never slow a fan down, or accept the risk of a device for you. The API
 reports speeds and temperatures, but has no method to set a speed. No method writes permanent memory
@@ -57,10 +57,10 @@ glint.set_look(&look)?;
 | `devices`, `watch` | All devices with speeds and temperatures, once or every second |
 | `look`, `set_look` | Lights and screens, as in a [look file](cli.md#look-files) |
 | `set_frame` | One color per LED of a device, for your own animations |
-| `release`, `resume` | Give control of all devices back, take it again |
-| `reload` | Read the configuration file again |
+| `release`, `resume` | Give control of all devices back, take it again. For root |
+| `reload` | Read the configuration file again. For root |
 
-Every call waits for its answer, at most 30 seconds. `Client::connect` uses the path in the environment
+Every call except `set_frame` waits for its answer, at most 30 seconds. `Client::connect` uses the path in the environment
 variable `GLINT_SOCKET` if it is set. The messages of `glint_client::Error` say what to do next.
 
 ## Frames from outside
@@ -83,6 +83,7 @@ Each message is a JSON object that ends with a zero byte, at most 1 MiB long.
 |---|---|
 | `dev.glint.Control.Invalid` | The request has a mistake, see `message`. Nothing changed |
 | `dev.glint.Control.NoSuchDevice` | No device has this name |
+| `dev.glint.Control.NotAllowed` | Only root may do this |
 
 New methods and optional fields may appear at any time. A breaking change gets a new interface name.
 

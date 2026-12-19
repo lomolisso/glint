@@ -14,6 +14,7 @@ use glint_core::types::CONTROL_PERIOD;
 
 use crate::board::Status;
 use crate::config::Config;
+use crate::mailbox::Duties;
 use crate::shared::Shared;
 
 pub struct Cooling {
@@ -46,7 +47,11 @@ impl Cooling {
     pub fn step(&mut self) {
         let config = self.shared.config();
         if !Arc::ptr_eq(&config, &self.config) {
-            self.controllers.clear();
+            // The others keep what they know about failed sources.
+            let policies = |c: &Config, name: &str| c.devices.get(name).map(|d| d.policies.clone());
+            let old = &self.config;
+            self.controllers
+                .retain(|name, _| policies(old, name) == policies(&config, name));
             self.config = config;
         }
         let devices = self.shared.board.all();
@@ -71,7 +76,12 @@ impl Cooling {
                     .insert(name.clone(), (status.session, controller));
             }
             if let Some((_, controller)) = self.controllers.get_mut(name) {
-                mailbox.post_duties(name, now, controller.step(now, &readings));
+                let duties = Duties {
+                    session: status.session,
+                    at: now,
+                    duties: controller.step(now, &readings),
+                };
+                mailbox.post_duties(name, duties);
             }
         }
     }

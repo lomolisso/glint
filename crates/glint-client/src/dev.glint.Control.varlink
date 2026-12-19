@@ -77,7 +77,8 @@ method SetLook(look: Look) -> ()
 # in a row. Call it with `oneway`. The look returns when the connection closes or a look is set.
 method SetFrame(device: string, colors: string) -> ()
 
-# Gives control of all devices back to them, for example before the computer sleeps.
+# Gives control of all devices back to them, for example before the computer sleeps. For root only,
+# like the next two, because they stop or change cooling.
 method Release() -> ()
 
 # Takes control again.
@@ -88,3 +89,4 @@ method Reload() -> ()
 
 error NoSuchDevice (device: string)
 error Invalid (message: string)
+error NotAllowed ()

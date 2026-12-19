@@ -1,3 +1,4 @@
+# Enable it, but never start it by hand: starting it gives all devices back.
 [Unit]
 Description=Release glint devices while the computer sleeps
 Before=sleep.target

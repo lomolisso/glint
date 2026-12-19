@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::fs::{self, OpenOptions};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::{self, Read};
+use std::os::fd::AsRawFd;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex};
@@ -375,21 +376,27 @@ fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
     fs::rename(new, path)
 }
 
-/// Reads a picture for a client that may have fewer rights than the daemon. So it must be a plain
-/// file, the open never blocks, and no error tells anything about the contents.
+/// Reads a picture for a client that may have fewer rights than the daemon. Opening some special
+/// files has effects, `/dev/watchdog` for example restarts the computer. So the path is looked up
+/// without opening it first. No error tells anything about the contents.
 fn read_picture(path: &Path) -> Result<Vec<u8>, String> {
     if !path.is_absolute() {
         return Err("the path must be absolute".into());
     }
-    let file = OpenOptions::new()
-        .read(true)
-        .custom_flags((OFlag::O_NONBLOCK | OFlag::O_NOCTTY).bits())
-        .open(path)
-        .map_err(|e| e.to_string())?;
-    let info = file.metadata().map_err(|e| e.to_string())?;
-    if !info.is_file() {
+    let open = |path: &Path, flags: OFlag| {
+        let mut options = OpenOptions::new();
+        let options = options.read(true).custom_flags(flags.bits());
+        options.open(path).map_err(|e| e.to_string())
+    };
+    let place = open(path, OFlag::O_PATH)?;
+    let info = place.metadata().map_err(|e| e.to_string())?;
+    let same = PathBuf::from(format!("/proc/self/fd/{}", place.as_raw_fd()));
+    let target = fs::read_link(&same).map_err(|e| e.to_string())?;
+    let special = ["/proc", "/sys", "/dev"];
+    if !info.is_file() || special.iter().any(|dir| target.starts_with(dir)) {
         return Err("not a regular file".into());
     }
+    let file = open(&same, OFlag::O_NONBLOCK | OFlag::O_NOCTTY)?;
     let mut picture = Vec::new();
     file.take(MAX_PICTURE + 1)
         .read_to_end(&mut picture)

@@ -39,10 +39,15 @@ any machine.
 
 ## Install
 
-The `dist` folder holds the systemd units and an example configuration. The daemon runs as root. No
-udev rules are needed.
+```console
+$ sudo dist/install.sh
+```
 
-To use glint without root, join the group `glint`, then log out and in again:
+This copies both programs to `/usr/bin`, installs the systemd units, creates the group `glint` and
+loads `i2c-dev`. It starts nothing. The daemon runs as root, so no udev rules are needed.
+`sudo dist/install.sh remove` takes everything away again, except your configuration.
+
+To set lights without root, join the group `glint`, then log out and in again:
 
 ```console
 $ sudo usermod -aG glint $USER

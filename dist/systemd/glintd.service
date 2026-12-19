@@ -27,6 +27,13 @@ StateDirectoryMode=0700
 UMask=0077
 
 NoNewPrivileges=yes
+# Only the buses of the devices and the temperature of NVIDIA cards.
+DevicePolicy=closed
+DeviceAllow=char-hidraw rw
+DeviceAllow=char-i2c rw
+DeviceAllow=char-nvidia rw
+DeviceAllow=char-nvidiactl rw
+DeviceAllow=char-nvidia-uvm rw
 ProtectSystem=strict
 # Pictures can be in a home directory.
 ProtectHome=read-only

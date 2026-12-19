@@ -59,14 +59,14 @@ For effects, LED order and pictures, write a [look file](../reference/cli.md#loo
 Edit `/etc/glint/config.toml` as root, then run:
 
 ```console
-$ glint reload
+$ sudo glint reload
 ```
 
 A file with a mistake changes nothing. [Cooling](../guide/cooling.md) explains curves and limits.
 
 ## Give control back
 
-`glint suspend` returns all devices to their own control until `glint resume`. To stop using glint:
+`sudo glint suspend` returns all devices to their own control until `sudo glint resume`. To stop using glint:
 
 ```console
 $ sudo systemctl disable --now glintd

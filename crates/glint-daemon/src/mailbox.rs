@@ -26,11 +26,19 @@ pub struct Picture {
     pub frame: Frame,
 }
 
+/// What the cooling loop computed for one device.
+#[derive(Debug, PartialEq)]
+pub struct Duties {
+    /// The session whose channels and temperatures were used.
+    pub session: u64,
+    pub at: Instant,
+    pub duties: Vec<Duty>,
+}
+
 /// Work by device name.
 #[derive(Debug, Default)]
 pub struct Mail {
-    /// With the time of the control step they come from.
-    pub duties: BTreeMap<String, (Instant, Vec<Duty>)>,
+    pub duties: BTreeMap<String, Duties>,
     pub pictures: BTreeMap<String, Picture>,
     pub frames: BTreeMap<String, Vec<Rgb>>,
 }
@@ -69,9 +77,9 @@ impl Mailbox {
         });
     }
 
-    pub fn post_duties(&self, device: &str, at: Instant, duties: Vec<Duty>) {
+    pub fn post_duties(&self, device: &str, duties: Duties) {
         self.change(|state| {
-            state.mail.duties.insert(device.into(), (at, duties));
+            state.mail.duties.insert(device.into(), duties);
         });
     }
 
@@ -136,13 +144,18 @@ mod tests {
     #[test]
     fn newer_values_replace_older_ones() {
         let (mailbox, now) = (Mailbox::default(), Instant::now());
-        mailbox.post_duties("hub", now, vec![Duty::full(0)]);
-        mailbox.post_duties("hub", now, vec![Duty::full(1)]);
+        let duties = |channel| Duties {
+            session: 1,
+            at: now,
+            duties: vec![Duty::full(channel)],
+        };
+        mailbox.post_duties("hub", duties(0));
+        mailbox.post_duties("hub", duties(1));
         mailbox.post_frame("hub", vec![Rgb::BLACK]);
         mailbox.post_frame("hub", vec![]);
         let (mode, mail) = mailbox.take();
         assert_eq!(mode, Mode::Run);
-        assert_eq!(mail.duties["hub"].1, [Duty::full(1)]);
+        assert_eq!(mail.duties["hub"], duties(1));
         assert_eq!(mail.frames["hub"], []);
         assert!(mailbox.take().1.frames.is_empty());
     }

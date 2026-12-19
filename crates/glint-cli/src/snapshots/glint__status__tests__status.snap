@@ -17,6 +17,6 @@ hub     probe 1  -
 
 pump?: counts as a pump until /etc/glint/config.toml says what is connected.
 
-Disabled devices get no data. Enable them in /etc/glint/config.toml, then run `glint reload`.
+Disabled devices get no data. Enable them in /etc/glint/config.toml, then run `sudo glint reload`.
 
 Devices without a data file: 1. `glint scan` lists them.

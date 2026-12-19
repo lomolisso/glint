@@ -27,7 +27,7 @@ use glint_core::{
 };
 
 use crate::device::{Member, Worker};
-use crate::mailbox::Mailbox;
+use crate::mailbox::{Duties, Mailbox};
 use crate::shared::{Event, Shared, System};
 
 type Result<T> = std::result::Result<T, DeviceError>;
@@ -511,9 +511,13 @@ impl Bench {
 
     /// Duties as the cooling loop posts them.
     pub fn post(&self, pump: f64, fan: f64) {
-        let channels = self.shared.board.get("toy-hub").unwrap().channels;
-        let duties = channels.iter().zip([pump, fan]).map(|(c, p)| c.duty(p));
-        self.mailbox
-            .post_duties("toy-hub", self.now, duties.collect());
+        let status = self.shared.board.get("toy-hub").unwrap();
+        let duties = status.channels.iter().zip([pump, fan]);
+        let duties = Duties {
+            session: status.session,
+            at: self.now,
+            duties: duties.map(|(c, p)| c.duty(p)).collect(),
+        };
+        self.mailbox.post_duties("toy-hub", duties);
     }
 }

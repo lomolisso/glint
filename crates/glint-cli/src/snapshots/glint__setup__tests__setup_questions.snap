@@ -13,10 +13,6 @@ Corsair iCUE Commander Core XT
   A port without an answer counts as a pump and runs at 100 percent.
   When glint stops, it controls itself again.
 Let glint control it? [y/N]   What is connected to `fan 1`: fan, pump, or nothing? [nothing]   What is connected to `fan 2`: fan, pump, or nothing? [nothing]   What is connected to `fan 3`: fan, pump, or nothing? [nothing]   What is connected to `fan 4`: fan, pump, or nothing? [nothing]   What is connected to `fan 5`: fan, pump, or nothing? [nothing]   What is connected to `fan 6`: fan, pump, or nothing? [nothing] 
-Gigabyte AORUS GeForce RTX 4090 MASTER LCD Edge View
-  Name: gigabyte-aorus-rtx-4090-master-lcd, data file: unverified
-  When glint stops, it keeps its last state until the power is off.
-Let glint control it? [y/N] 
 Gigabyte AORUS GeForce RTX 4090 MASTER lights
   Name: gigabyte-aorus-rtx-4090-master, data file: unverified
   When glint stops, it keeps its last state until the power is off.
