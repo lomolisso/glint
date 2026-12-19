@@ -1,0 +1,23 @@
+[book]
+title = "glint documentation"
+description = "Control the lights, fans, pumps and screens in your PC from Linux"
+authors = ["The glint contributors"]
+language = "en"
+
+[build]
+# hardware.md is generated. Without this, mdBook would replace it with an empty page.
+create-missing = false
+
+[output.html]
+default-theme = "light"
+preferred-dark-theme = "navy"
+additional-css = ["theme/glint.css"]
+git-repository-url = "https://github.com/lomolisso/glint"
+smart-punctuation = false
+no-section-label = true
+
+[output.html.fold]
+enable = false
+
+[output.html.search]
+limit-results = 20
