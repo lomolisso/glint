@@ -244,6 +244,21 @@ fn gradient_wraps_around_both_ends() {
 }
 
 #[test]
+fn a_gradient_between_equal_colors_stands_still() {
+    let violet = Rgb::new(125, 0, 255);
+    let config = EffectConfig {
+        stops: [0.0, 0.3332, 0.99999]
+            .map(|at| Stop { at, color: violet })
+            .into(),
+        speed: Some(9.0),
+        ..config("gradient")
+    };
+    for millis in (0..9000).step_by(50) {
+        assert_eq!(render(&config, millis, None, 1), [violet], "{millis}");
+    }
+}
+
+#[test]
 fn brightness_zero_is_dark() {
     for effect in EFFECTS {
         let dark = EffectConfig {

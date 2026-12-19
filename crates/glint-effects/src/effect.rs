@@ -449,6 +449,10 @@ impl Effect {
             let (a, b) = (self.stops[next - 1], self.stops[next]);
             (a, b, (at - a.at) / (b.at - a.at))
         };
+        if a.color == b.color {
+            // Rounding would make a color flicker that stands still, and send it again each time.
+            return floats(a.color);
+        }
         weigh_color(a.color, b.color, t)
     }
 
