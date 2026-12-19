@@ -1,0 +1,163 @@
+//! What a device thread has to do next. Each kind of work has one slot per device, and a newer
+//! value replaces the older one, so nothing piles up behind a slow device.
+
+use std::collections::BTreeMap;
+use std::sync::{Condvar, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
+
+use glint_core::device::ScreenSettings;
+use glint_core::{Duty, Frame, Rgb};
+
+use crate::lock;
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Mode {
+    #[default]
+    Run,
+    /// Every device is in its own control.
+    Released,
+    /// Release everything and end. Final.
+    Stop,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Picture {
+    pub settings: ScreenSettings,
+    pub frame: Frame,
+}
+
+/// Work by device name.
+#[derive(Debug, Default)]
+pub struct Mail {
+    /// With the time of the control step they come from.
+    pub duties: BTreeMap<String, (Instant, Vec<Duty>)>,
+    pub pictures: BTreeMap<String, Picture>,
+    pub frames: BTreeMap<String, Vec<Rgb>>,
+}
+
+#[derive(Default)]
+struct State {
+    mode: Mode,
+    /// The last mode that all devices of the thread have reached.
+    reached: Option<Mode>,
+    mail: Mail,
+    /// Something changed since the last [`Mailbox::take`].
+    new: bool,
+}
+
+/// The lock is only held to move values, never during I/O, so posting does not wait for a device.
+#[derive(Default)]
+pub struct Mailbox {
+    state: Mutex<State>,
+    changed: Condvar,
+}
+
+impl Mailbox {
+    fn change(&self, change: impl FnOnce(&mut State)) {
+        let mut state = lock(&self.state);
+        change(&mut state);
+        state.new = true;
+        self.changed.notify_all();
+    }
+
+    pub fn set_mode(&self, mode: Mode) {
+        self.change(|state| {
+            if state.mode != Mode::Stop && state.mode != mode {
+                state.mode = mode;
+                state.reached = None;
+            }
+        });
+    }
+
+    pub fn post_duties(&self, device: &str, at: Instant, duties: Vec<Duty>) {
+        self.change(|state| {
+            state.mail.duties.insert(device.into(), (at, duties));
+        });
+    }
+
+    pub fn post_picture(&self, device: &str, picture: Picture) {
+        self.change(|state| {
+            state.mail.pictures.insert(device.into(), picture);
+        });
+    }
+
+    pub fn post_frame(&self, device: &str, frame: Vec<Rgb>) {
+        self.change(|state| {
+            state.mail.frames.insert(device.into(), frame);
+        });
+    }
+
+    /// Makes the thread look for a new configuration.
+    pub fn wake(&self) {
+        self.change(|_| ());
+    }
+
+    pub fn take(&self) -> (Mode, Mail) {
+        let mut state = lock(&self.state);
+        state.new = false;
+        (state.mode, std::mem::take(&mut state.mail))
+    }
+
+    /// Waits for news, at most until `until`.
+    pub fn wait(&self, until: Instant) {
+        let time = until.saturating_duration_since(Instant::now());
+        drop(self.wait_while(time, |state| !state.new));
+    }
+
+    /// The thread says that all its devices are in `mode`.
+    pub fn reached(&self, mode: Mode) {
+        lock(&self.state).reached = Some(mode);
+        self.changed.notify_all();
+    }
+
+    /// Waits until the thread has reached `mode`. `false` if that takes longer than `time`.
+    pub fn wait_reached(&self, mode: Mode, time: Duration) -> bool {
+        self.wait_while(time, |state| state.reached != Some(mode))
+            .reached
+            == Some(mode)
+    }
+
+    fn wait_while(
+        &self,
+        time: Duration,
+        condition: impl Fn(&mut State) -> bool,
+    ) -> MutexGuard<'_, State> {
+        let waited = self
+            .changed
+            .wait_timeout_while(lock(&self.state), time, condition);
+        waited.unwrap_or_else(|e| e.into_inner()).0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn newer_values_replace_older_ones() {
+        let (mailbox, now) = (Mailbox::default(), Instant::now());
+        mailbox.post_duties("hub", now, vec![Duty::full(0)]);
+        mailbox.post_duties("hub", now, vec![Duty::full(1)]);
+        mailbox.post_frame("hub", vec![Rgb::BLACK]);
+        mailbox.post_frame("hub", vec![]);
+        let (mode, mail) = mailbox.take();
+        assert_eq!(mode, Mode::Run);
+        assert_eq!(mail.duties["hub"].1, [Duty::full(1)]);
+        assert_eq!(mail.frames["hub"], []);
+        assert!(mailbox.take().1.frames.is_empty());
+    }
+
+    #[test]
+    fn stop_is_final_and_news_end_the_wait() {
+        let mailbox = Mailbox::default();
+        mailbox.set_mode(Mode::Stop);
+        mailbox.set_mode(Mode::Run);
+        let start = Instant::now();
+        mailbox.wait(start + Duration::from_secs(20));
+        assert!(start.elapsed() < Duration::from_secs(10));
+        assert_eq!(mailbox.take().0, Mode::Stop);
+        assert!(!mailbox.wait_reached(Mode::Stop, Duration::ZERO));
+        mailbox.reached(Mode::Stop);
+        assert!(mailbox.wait_reached(Mode::Stop, Duration::ZERO));
+    }
+}

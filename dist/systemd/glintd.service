@@ -1,0 +1,36 @@
+[Unit]
+Description=Lights, fans, pumps and screens
+Documentation=https://github.com/lomolisso/glint
+After=systemd-modules-load.service
+# After five failures in five minutes the devices stay in their own control.
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=notify
+ExecStart=/usr/bin/glintd
+# Runs after every kind of end, also after a crash or a kill. Does nothing after a clean stop.
+ExecStopPost=/usr/bin/glint release
+# The daemon reports only while the cooling loop and every device thread move.
+WatchdogSec=15
+Restart=on-failure
+RestartSec=2
+# The daemon gives its devices 10 seconds.
+TimeoutStopSec=20
+
+RuntimeDirectory=glint
+RuntimeDirectoryMode=0755
+# Keeps the way back of a device that could not be released.
+RuntimeDirectoryPreserve=yes
+StateDirectory=glint
+StateDirectoryMode=0700
+UMask=0077
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+# Pictures can be in a home directory.
+ProtectHome=read-only
+RestrictAddressFamilies=AF_UNIX
+
+[Install]
+WantedBy=multi-user.target
