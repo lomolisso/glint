@@ -7,6 +7,7 @@ mod table;
 
 use std::fs;
 use std::io::{self, IsTerminal, Write};
+#[cfg(unix)]
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
@@ -17,8 +18,26 @@ use glint_core::data::Catalog;
 use glint_core::discovery::discover;
 use tracing_subscriber::EnvFilter;
 
+#[cfg(unix)]
 const CONFIG: &str = "/etc/glint/config.toml";
+#[cfg(unix)]
 const LOCAL_DEVICES: &str = "/etc/glint/devices";
+#[cfg(windows)]
+const CONFIG: &str = r"C:\ProgramData\glint\config.toml";
+#[cfg(windows)]
+const LOCAL_DEVICES: &str = r"C:\ProgramData\glint\devices";
+
+/// How to start the daemon.
+#[cfg(unix)]
+const START: &str = "`sudo systemctl enable --now glintd`";
+#[cfg(windows)]
+const START: &str = "`sc.exe start glintd` as administrator";
+
+/// Who may write the configuration.
+#[cfg(unix)]
+const ROOT: &str = "root";
+#[cfg(windows)]
+const ROOT: &str = "an administrator";
 
 #[derive(Parser)]
 #[command(
@@ -164,10 +183,11 @@ fn run(command: Command) -> Result<()> {
         Command::Check { file } => check(&file),
         Command::Suspend => {
             Client::connect()?.release()?;
-            print(
+            print(&format!(
                 "glint controls no device now. Devices that cannot be released keep their last lights.\n\
-                 `sudo glint resume` takes control again.\n",
-            )
+                 {} takes control again.\n",
+                glint_client::as_admin("glint resume")
+            ))
         }
         Command::Resume => {
             Client::connect()?.resume()?;
@@ -233,24 +253,27 @@ fn run_setup(config: &Path, machine: &setup::Machine) -> Result<()> {
     let text = setup::ask(machine, &mut io::stdin().lock(), &mut io::stderr())?;
     match create(config, &text) {
         Ok(()) => eprintln!(
-            "\nWrote {}.\nStart glint with `sudo systemctl enable --now glintd`, or run \
-             `sudo glint reload` if it runs already.",
-            config.display()
+            "\nWrote {}.\nStart glint with {START}, or run {} if it runs already.",
+            config.display(),
+            glint_client::as_admin("glint reload")
         ),
         Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
             eprintln!();
             print(&text)?;
             eprintln!(
-                "\nCopy what you need to {}, then run `sudo glint reload`.",
-                config.display()
+                "\nCopy what you need to {}, then run {}.",
+                config.display(),
+                glint_client::as_admin("glint reload")
             );
         }
         Err(e) => {
             eprintln!();
             print(&text)?;
             bail!(
-                "cannot write {}: {e}\nSave the text above there as root, or run `sudo glint setup`.",
-                config.display()
+                "cannot write {}: {e}\nSave the text above there as {}, or run {}.",
+                config.display(),
+                ROOT,
+                glint_client::as_admin("glint setup")
             );
         }
     }
@@ -258,6 +281,7 @@ fn run_setup(config: &Path, machine: &setup::Machine) -> Result<()> {
 }
 
 /// Fails if the file exists, also if it appeared a moment ago.
+#[cfg(unix)]
 fn create(path: &Path, text: &str) -> io::Result<()> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)?;
@@ -270,6 +294,20 @@ fn create(path: &Path, text: &str) -> io::Result<()> {
         .mode(0o644)
         .open(path)?;
     file.set_permissions(fs::Permissions::from_mode(0o644))?;
+    file.write_all(text.as_bytes())
+}
+
+/// Fails if the file exists, also if it appeared a moment ago. The file gets the rights of
+/// `C:\ProgramData\glint`, which only administrators may change.
+#[cfg(windows)]
+fn create(path: &Path, text: &str) -> io::Result<()> {
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    let mut file = fs::File::options()
+        .write(true)
+        .create_new(true)
+        .open(path)?;
     file.write_all(text.as_bytes())
 }
 

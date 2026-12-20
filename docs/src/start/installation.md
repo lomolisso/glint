@@ -6,7 +6,7 @@ There are no packages yet. glint is built from source.
 
 | Requirement | Detail |
 |---|---|
-| System | Linux with systemd, which handles [crash recovery](../guide/safety.md#after-a-crash) |
+| System | Linux with systemd, which handles [crash recovery](../guide/safety.md#after-a-crash). For Windows, see [Windows](windows.md) |
 | Kernel modules | `i2c-dev` for graphics cards and memory, `spd5118` to recognize DDR5 memory |
 | Rust | 1.99 or later, from [rustup](https://rustup.rs) |
 | Hardware | None, to build and test |

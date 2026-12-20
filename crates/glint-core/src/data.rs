@@ -5,7 +5,6 @@
 
 use std::collections::HashSet;
 use std::fs;
-use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
 use schemars::JsonSchema;
@@ -15,6 +14,27 @@ use serde::{Deserialize, Serialize};
 use crate::bus::{Found, Match};
 use crate::device::Driver;
 use crate::types::{CoolingChannel, FAN_FLOOR, PUMP_FLOOR, Role, Roles};
+
+/// Who may change the system: what [`protected`] checks for.
+#[cfg(unix)]
+pub const ADMIN: &str = "root";
+#[cfg(windows)]
+pub const ADMIN: &str = "administrators";
+
+/// Whether only `owner` (root in the daemon) can change a file: it belongs to `owner` and nobody
+/// else may write it. On Windows only SYSTEM and administrators own it and may change it, and
+/// `owner` has no meaning.
+#[cfg(unix)]
+pub fn protected(path: &Path, owner: u32) -> Result<bool, String> {
+    use std::os::unix::fs::MetadataExt;
+    let meta = fs::metadata(path).map_err(|e| e.to_string())?;
+    Ok(meta.uid() == owner && meta.mode() & 0o022 == 0)
+}
+
+#[cfg(windows)]
+pub fn protected(path: &Path, _owner: u32) -> Result<bool, String> {
+    crate::windows::security::protected(path)
+}
 
 /// The format version this glint reads.
 pub const SCHEMA: u32 = 1;
@@ -339,11 +359,10 @@ impl Catalog {
         let mut errors = Vec::new();
         for path in paths {
             let file = path.file_name().unwrap_or_default().to_string_lossy();
-            let text = fs::metadata(&path)
-                .map_err(|e| e.to_string())
-                .and_then(|meta| {
-                    if meta.uid() != owner || meta.mode() & 0o022 != 0 {
-                        return Err("must be writable by root only".into());
+            let text = protected(&path, owner)
+                .and_then(|safe| {
+                    if !safe {
+                        return Err(format!("must be writable by {ADMIN} only"));
                     }
                     fs::read_to_string(&path).map_err(|e| e.to_string())
                 })
@@ -558,9 +577,10 @@ mod tests {
         assert!(misnamed[0].message.contains("must be named"));
     }
 
+    #[cfg(unix)]
     #[test]
     fn local_files_replace_shipped_ones() {
-        use std::os::unix::fs::PermissionsExt;
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("toy-hub.toml");
         fs::write(&path, toy::FILE.replace("Toy hub", "Mine")).unwrap();

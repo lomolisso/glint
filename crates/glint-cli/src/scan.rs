@@ -38,7 +38,10 @@ pub fn text(devices: &[Detected], all: bool) -> String {
         );
     }
     if shown.iter().any(|d| d.entry.is_some()) {
-        text += "\nNothing was sent to any device. `sudo glint setup` chooses which ones to use.\n";
+        text += &format!(
+            "\nNothing was sent to any device. {} chooses which ones to use.\n",
+            glint_client::as_admin("glint setup")
+        );
     }
     text
 }
@@ -129,6 +132,7 @@ pub mod tests {
         }
     }
 
+    #[cfg(unix)]
     fn memory(spd_address: u8, part: &str) -> Found {
         Found::Memory {
             node: "/dev/null".into(),
@@ -137,6 +141,8 @@ pub mod tests {
         }
     }
 
+    // Pins Linux paths and messages.
+    #[cfg(unix)]
     #[test]
     fn scan() {
         let found = vec![

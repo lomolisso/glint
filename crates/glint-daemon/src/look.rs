@@ -1,10 +1,16 @@
 //! The look: what lights and screens show. Checked when it is set, stored for the next start.
 
 use std::collections::{BTreeMap, HashSet};
-use std::fs::{self, OpenOptions};
+use std::fs;
+#[cfg(unix)]
+use std::fs::OpenOptions;
 use std::hash::{BuildHasher, RandomState};
-use std::io::{self, Read};
+use std::io;
+#[cfg(unix)]
+use std::io::Read;
+#[cfg(unix)]
 use std::os::fd::AsRawFd;
+#[cfg(unix)]
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
@@ -18,14 +24,17 @@ use glint_effects::effect::{Effect, EffectConfig, Stop};
 use glint_effects::gauge::{Gauge, MAX_GAUGES};
 use glint_effects::layout::{Layout, Segment};
 use glint_effects::screen::Clip;
+#[cfg(unix)]
 use nix::fcntl::OFlag;
+#[cfg(unix)]
 use nix::sys::statfs::{self, fstatfs};
+#[cfg(unix)]
 use nix::unistd::{Gid, Uid, geteuid, setfsgid, setfsuid};
 
 use crate::board::{Board, Status};
 use crate::lock;
 
-const MAX_PICTURE: u64 = 64 << 20;
+pub(crate) const MAX_PICTURE: u64 = 64 << 20;
 const MAX_SCREENS: usize = 16;
 const MAX_LIGHTS: usize = 256;
 const MAX_LABEL: usize = 16;
@@ -625,9 +634,16 @@ impl Store {
     }
 }
 
+#[cfg(unix)]
 fn private_folder(path: &Path) -> io::Result<()> {
     let mut folder = fs::DirBuilder::new();
     folder.recursive(true).mode(0o700).create(path)
+}
+
+/// The installer gives `C:\ProgramData\glint` to SYSTEM and administrators only.
+#[cfg(windows)]
+fn private_folder(path: &Path) -> io::Result<()> {
+    fs::create_dir_all(path)
 }
 
 /// Writes a file in one step, so a crash never leaves half of it. Creates its folder if needed.
@@ -641,12 +657,18 @@ fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
 }
 
 /// Who asks for a look.
+#[cfg(windows)]
+pub use crate::windows::User;
+
+/// Who asks for a look.
+#[cfg(unix)]
 #[derive(Debug, Clone, Copy)]
 pub struct User {
     pub uid: u32,
     pub gid: u32,
 }
 
+#[cfg(unix)]
 impl User {
     #[cfg(test)]
     pub fn me() -> Self {
@@ -677,6 +699,7 @@ impl User {
 
 /// Opening some special files has effects, `/dev/watchdog` for example restarts the computer. So the
 /// path is looked up without opening it first.
+#[cfg(unix)]
 fn read_picture(path: &Path) -> Result<Vec<u8>, String> {
     if !path.is_absolute() {
         return Err("the path must be absolute".into());

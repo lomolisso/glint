@@ -1,10 +1,14 @@
 //! The API: Varlink on a Unix socket, one thread per client.
 
 use std::collections::BTreeMap;
+#[cfg(unix)]
 use std::fs;
 use std::io::{self, BufReader};
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
+#[cfg(unix)]
 use std::os::unix::net::{UnixListener, UnixStream};
+#[cfg(unix)]
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -12,7 +16,9 @@ use std::time::Duration;
 use glint_client::types::{Look, State};
 use glint_client::wire::{self, Call, Reply};
 use glint_core::Rgb;
+#[cfg(unix)]
 use nix::sys::socket::{getsockopt, sockopt::PeerCredentials};
+#[cfg(unix)]
 use nix::unistd::{Group, chown, geteuid};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -23,10 +29,15 @@ use crate::mailbox::Mode;
 use crate::panels;
 use crate::shared::{Shared, led_count};
 use crate::threads;
+#[cfg(windows)]
+pub use crate::windows::listen;
+#[cfg(windows)]
+use crate::windows::{UnixListener, UnixStream, identify};
 
 const INTERFACE: &str = "dev.glint.Control";
 const SERVICE: &str = "org.varlink.service";
 /// Members of this group may use the API.
+#[cfg(unix)]
 const GROUP: &str = "glint";
 const MAX_CLIENTS: usize = 64;
 /// Connections of one user, so that nobody can lock the others out.
@@ -39,6 +50,7 @@ const WATCH: Duration = Duration::from_secs(1);
 
 /// Creates the socket, for root and the group. The caller holds the lock, so an existing socket
 /// is a leftover.
+#[cfg(unix)]
 pub fn listen(path: &Path) -> io::Result<UnixListener> {
     match fs::remove_file(path) {
         Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
@@ -57,8 +69,23 @@ pub fn listen(path: &Path) -> io::Result<UnixListener> {
 
 /// Root, or who runs the daemon. Not bound by the limits, so that the release before a sleep always
 /// gets through.
+#[cfg(unix)]
 fn is_owner(user: u32) -> bool {
     user == 0 || user == geteuid().as_raw()
+}
+
+/// On Windows, [`identify`] gives owners the number 0.
+#[cfg(windows)]
+fn is_owner(user: u32) -> bool {
+    user == 0
+}
+
+/// The user number and who it is.
+#[cfg(unix)]
+fn identify(stream: &UnixStream) -> io::Result<(u32, User)> {
+    let peer = getsockopt(stream, PeerCredentials)?;
+    let (uid, gid) = (peer.uid(), peer.gid());
+    Ok((uid, User { uid, gid }))
 }
 
 /// Connections by user.
@@ -96,8 +123,8 @@ pub fn serve(shared: &Arc<Shared>, listener: &UnixListener) {
                 continue;
             }
         };
-        let (user, group) = match getsockopt(&stream, PeerCredentials) {
-            Ok(peer) => (peer.uid(), peer.gid()),
+        let (user, person) = match identify(&stream) {
+            Ok(found) => found,
             Err(error) => {
                 tracing::warn!("client not accepted: {error}");
                 continue;
@@ -114,10 +141,7 @@ pub fn serve(shared: &Arc<Shared>, listener: &UnixListener) {
             let peer = Peer {
                 connection,
                 owner: is_owner(user),
-                user: User {
-                    uid: user,
-                    gid: group,
-                },
+                user: person,
             };
             if let Err(error) = talk(&shared, peer, stream) {
                 tracing::debug!("client {connection}: {error}");
@@ -145,6 +169,18 @@ fn talk(shared: &Shared, peer: Peer, stream: UnixStream) -> io::Result<()> {
     stream.set_write_timeout(Some(SEND))?;
     let mut input = BufReader::new(&stream);
     while let Some(call) = wire::read::<Call>(&mut input)? {
+        #[cfg(windows)]
+        if !peer.user.allowed() {
+            let reply = Reply {
+                parameters: json!({}),
+                continues: false,
+                error: Some(format!("{INTERFACE}.NoAccess")),
+            };
+            if !call.oneway {
+                wire::write(&mut &stream, &reply)?;
+            }
+            continue;
+        }
         if call.method == format!("{INTERFACE}.Watch") && call.more {
             while !shared.stopping() {
                 let parameters = json!({ "devices": shared.board.report() });

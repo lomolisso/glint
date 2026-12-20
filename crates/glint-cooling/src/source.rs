@@ -1,8 +1,11 @@
 //! Temperature sources of the computer. Device sensors reach the controller from their drivers.
 
 use std::collections::HashMap;
+#[cfg(unix)]
 use std::fs;
-use std::path::{Path, PathBuf};
+#[cfg(unix)]
+use std::path::Path;
+use std::path::PathBuf;
 
 use glint_core::{Celsius, TempKind};
 use nvml_wrapper::enum_wrappers::device::TemperatureSensor;
@@ -29,6 +32,7 @@ pub enum SourceId {
 
 /// Reads hwmon and NVIDIA sources. Blocks, so only the cooling thread uses it.
 pub struct Reader {
+    #[cfg_attr(windows, expect(dead_code, reason = "Windows has no sysfs"))]
     sys: PathBuf,
     nvml: Option<Nvml>,
     /// The most sensors that ever matched a source.
@@ -75,6 +79,7 @@ impl Reader {
     }
 
     /// Looks the sensor up every time, because hwmon numbers change when drivers load.
+    #[cfg(unix)]
     fn hwmon(&self, driver: &str, label: &str, kind: TempKind) -> Result<Vec<Celsius>, String> {
         let mut found = Vec::new();
         for chip in list(&self.sys.join("class/hwmon"))? {
@@ -91,6 +96,19 @@ impl Reader {
             }
         }
         Ok(found)
+    }
+
+    /// Windows has no hwmon. The sensors that glint can read there keep their Linux names, so a
+    /// configuration works on both: `coretemp` `Package id 0` is read from the processor through
+    /// PawnIO. Any other sensor is missing.
+    #[cfg(windows)]
+    #[expect(clippy::unused_self, reason = "the same signature as on Linux")]
+    fn hwmon(&self, driver: &str, label: &str, kind: TempKind) -> Result<Vec<Celsius>, String> {
+        if (driver, label) != ("coretemp", "Package id 0") {
+            return Ok(Vec::new());
+        }
+        let value = glint_core::windows::pawnio::package_temperature()?;
+        Ok(vec![Celsius::new(kind, value).map_err(|e| e.to_string())?])
     }
 
     fn nvidia(&mut self, index: u32) -> Result<Celsius, String> {
@@ -128,11 +146,13 @@ pub(crate) fn hottest(temperatures: impl IntoIterator<Item = Celsius>) -> Option
 }
 
 /// `temp1` for the file `temp1_input`.
+#[cfg(unix)]
 fn sensor_name(file: &Path) -> Option<&str> {
     let sensor = file.file_name()?.to_str()?.strip_suffix("_input")?;
     sensor.starts_with("temp").then_some(sensor)
 }
 
+#[cfg(unix)]
 fn read_sensor(chip: &Path, sensor: &str, kind: TempKind) -> Result<Celsius, String> {
     if text(&chip.join(format!("{sensor}_fault"))).is_ok_and(|fault| fault != "0") {
         return Err(format!("{}: {sensor} reports a fault", chip.display()));
@@ -144,17 +164,19 @@ fn read_sensor(chip: &Path, sensor: &str, kind: TempKind) -> Result<Celsius, Str
     Celsius::new(kind, millidegrees / 1000.0).map_err(|e| e.to_string())
 }
 
+#[cfg(unix)]
 fn list(dir: &Path) -> Result<Vec<PathBuf>, String> {
     let entries = fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     Ok(entries.flatten().map(|e| e.path()).collect())
 }
 
+#[cfg(unix)]
 fn text(path: &Path) -> Result<String, String> {
     let text = fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
     Ok(text.trim().into())
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
 

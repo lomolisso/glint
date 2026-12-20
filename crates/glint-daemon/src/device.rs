@@ -334,7 +334,10 @@ impl Unit {
             return self.publish(|d| d.state = State::Disabled);
         }
         if let Some(tool) = owner::other_tool(&self.shared.system.proc) {
-            let error = format!("{tool} is running, stop it and run `sudo glint reload`");
+            let error = format!(
+                "{tool} is running, stop it and run {}",
+                glint_client::as_admin("glint reload")
+            );
             return self.give_up(&error);
         }
         // Every time, because another device can have the node by now.
