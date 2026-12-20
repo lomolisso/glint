@@ -29,6 +29,8 @@ pub struct Gauge {
     /// Along the ring, from 0 to `max`.
     pub colors: Vec<Rgb>,
     pub text: Rgb,
+    /// Without a ring only number and label are shown.
+    pub ring: bool,
 }
 
 /// Gauges on a transparent ground: color and opacity of each pixel.
@@ -73,12 +75,8 @@ impl Layer {
         layer
     }
 
-    /// The gauges over a picture of the same size, or over black.
-    pub fn over(&self, picture: Option<&Frame>) -> Frame {
-        let mut frame = match picture {
-            Some(picture) => picture.clone(),
-            None => Frame::solid(self.width, self.height, Rgb::BLACK),
-        };
+    /// Draws the gauges onto a picture of the same size.
+    pub fn draw(&self, frame: &mut Frame) {
         let (below, _) = frame.rgb.as_chunks_mut::<3>();
         for (below, (color, opacity)) in below.iter_mut().zip(&self.pixels) {
             if *opacity > 0.0 {
@@ -87,7 +85,6 @@ impl Layer {
                 *below = [mixed.r, mixed.g, mixed.b];
             }
         }
-        frame
     }
 
     fn side(&self) -> f32 {
@@ -99,6 +96,9 @@ impl Layer {
     }
 
     fn ring(&mut self, gauge: &Gauge, ring: &Ring) {
+        if !gauge.ring {
+            return;
+        }
         let (side, (cx, cy)) = (self.side(), self.center());
         let (radius, half) = (RADIUS * side, HALF_WIDTH * side);
         let part = gauge.value.unwrap_or(0) as f32 / gauge.max.max(1) as f32;
@@ -122,8 +122,10 @@ impl Layer {
     /// shares of the side.
     fn text(&mut self, gauge: &Gauge, x: f32, size: f32, widest: f32) {
         let number = gauge.value.map_or("--".into(), |v| v.to_string());
-        self.line(&number, (x, 0.045), size, widest, gauge.text);
-        let below = 0.045 + size * 0.22 + 0.07;
+        // The gap of a ring is at the bottom, so the text is a little lower there.
+        let middle = if gauge.ring { 0.045 } else { 0.0 };
+        self.line(&number, (x, middle), size, widest, gauge.text);
+        let below = middle + size * 0.22 + 0.07;
         self.line(&gauge.label, (x, below), size * 0.24, widest, gauge.text);
     }
 
@@ -262,7 +264,19 @@ mod tests {
             label: "CPU °C".into(),
             colors: vec![RED, BLUE],
             text: WHITE,
+            ring: true,
         }
+    }
+
+    fn over(layer: &Layer, picture: &Frame) -> Frame {
+        let mut frame = picture.clone();
+        layer.draw(&mut frame);
+        frame
+    }
+
+    fn drawn(gauges: &[Gauge], width: u16, height: u16) -> Frame {
+        let black = Frame::solid(width, height, Rgb::BLACK);
+        over(&Layer::new(gauges, width, height), &black)
     }
 
     /// The color on the middle of the ring, at an angle from the bottom, clockwise.
@@ -287,7 +301,7 @@ mod tests {
 
     #[test]
     fn a_ring_is_filled_up_to_the_value() {
-        let frame = Layer::new(&[gauge(Some(50))], 480, 480).over(None);
+        let frame = drawn(&[gauge(Some(50))], 480, 480);
         assert_eq!(on_ring(&frame, 0.0), Rgb::BLACK, "the gap");
         let start = on_ring(&frame, 35.0);
         assert!(start.r > 240 && start.b < 15, "{start:?}");
@@ -298,8 +312,8 @@ mod tests {
 
     #[test]
     fn values_beyond_the_scale_fill_the_ring() {
-        let full = Layer::new(&[gauge(Some(100))], 480, 480).over(None);
-        let more = Layer::new(&[gauge(Some(4_000_000_000))], 480, 480).over(None);
+        let full = drawn(&[gauge(Some(100))], 480, 480);
+        let more = drawn(&[gauge(Some(4_000_000_000))], 480, 480);
         for degrees in [40.0, 180.0, 320.0] {
             assert_eq!(on_ring(&full, degrees), on_ring(&more, degrees));
             assert_ne!(on_ring(&full, degrees), TRACK);
@@ -308,7 +322,7 @@ mod tests {
 
     #[test]
     fn an_unknown_value_leaves_the_ring_empty() {
-        let frame = Layer::new(&[gauge(None)], 480, 480).over(None);
+        let frame = drawn(&[gauge(None)], 480, 480);
         for degrees in [32.0, 180.0, 320.0] {
             assert_eq!(on_ring(&frame, degrees), TRACK);
         }
@@ -317,16 +331,25 @@ mod tests {
 
     #[test]
     fn two_gauges_share_the_ring() {
-        let frame = Layer::new(&[gauge(Some(100)), gauge(Some(0))], 480, 480).over(None);
+        let frame = drawn(&[gauge(Some(100)), gauge(Some(0))], 480, 480);
         assert_ne!(on_ring(&frame, 90.0), TRACK, "left");
         assert_eq!(on_ring(&frame, 270.0), TRACK, "right");
         assert_eq!(on_ring(&frame, 180.0), Rgb::BLACK, "between them");
     }
 
     #[test]
+    fn a_gauge_without_a_ring_is_a_number() {
+        let mut bare = gauge(Some(50));
+        bare.ring = false;
+        let frame = drawn(&[bare], 480, 480);
+        assert!((0..36).all(|i| on_ring(&frame, i as f32 * 10.0) == Rgb::BLACK));
+        assert!(whites(&frame) > 2000);
+    }
+
+    #[test]
     fn a_picture_stays_visible_behind() {
         let picture = Frame::solid(64, 32, Rgb::new(1, 2, 3));
-        let frame = Layer::new(&[gauge(Some(50))], 64, 32).over(Some(&picture));
+        let frame = over(&Layer::new(&[gauge(Some(50))], 64, 32), &picture);
         assert_eq!(frame.rgb[..3], [1, 2, 3]);
         assert_ne!(frame, picture);
     }
@@ -339,7 +362,7 @@ mod tests {
         odd.label = "\u{1f600}\n é".into();
         odd.colors.clear();
         for (width, height) in [(0, 0), (1, 1), (3, 500), (320, 170)] {
-            let frame = Layer::new(&[odd.clone(), gauge(None)], width, height).over(None);
+            let frame = drawn(&[odd.clone(), gauge(None)], width, height);
             assert_eq!(
                 frame.rgb.len(),
                 usize::from(width) * usize::from(height) * 3

@@ -120,6 +120,7 @@ fn special_files_are_not_even_opened() {
             picture: Some(path.to_string_lossy().into()),
             brightness: None,
             rotation: None,
+            orbit: None,
             gauges: vec![],
         }],
         panels: vec![],
@@ -200,6 +201,7 @@ fn picture(path: &std::path::Path) -> Look {
         picture: Some(path.to_string_lossy().into()),
         brightness: None,
         rotation: None,
+        orbit: None,
         gauges: vec![],
     };
     Look {

@@ -112,8 +112,22 @@ pub struct Screen {
     pub brightness: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rotation: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub orbit: Option<Orbit>,
     #[serde(default)]
     pub gauges: Vec<Gauge>,
+}
+
+/// Lines that circle the center. Gauges have no ring then.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Orbit {
+    /// `#rrggbb`, around the circle.
+    #[serde(default)]
+    pub colors: Vec<String>,
+    /// Seconds for one round.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speed: Option<u32>,
 }
 
 /// A live value with a ring.

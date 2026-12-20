@@ -5,6 +5,7 @@ mod color;
 pub mod effect;
 pub mod gauge;
 pub mod layout;
+pub mod orbit;
 mod random;
 pub mod screen;
 

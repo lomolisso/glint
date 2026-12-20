@@ -3,7 +3,9 @@
 use std::fs;
 use std::time::Duration;
 
-use glint_client::types::{Gauge, Light, Look, Overlay, Panel, Screen, Segment, SensorRef, State};
+use glint_client::types::{
+    Gauge, Light, Look, Orbit, Overlay, Panel, Screen, Segment, SensorRef, State,
+};
 use glint_core::Rgb;
 use glint_core::device::PanelStats;
 
@@ -47,6 +49,7 @@ fn picture(path: &str) -> Look {
             picture: Some(path.into()),
             brightness: Some(40),
             rotation: Some(90),
+            orbit: None,
             gauges: vec![],
         }],
         panels: vec![],
@@ -267,6 +270,31 @@ fn gauges_are_shown_with_and_without_a_picture() {
 }
 
 #[test]
+fn an_orbit_moves_with_every_frame() {
+    let rig = Rig::new(&["toy-screen"]);
+    let (mut bench, mut lights_loop) = started(&rig);
+    let shared = bench.shared.clone();
+    let mut look = gauges(vec![gauge("cpu-load")]);
+    let orbit = |speed| Orbit {
+        colors: vec!["#ff0000".into(), "#0000ff".into()],
+        speed: Some(speed),
+    };
+    look.screens[0].orbit = Some(orbit(0));
+    let error = shared.scene.set(look.clone(), &shared.board).unwrap_err();
+    assert!(error.contains("1 to 3600"), "{error}");
+    look.screens[0].orbit = Some(orbit(8));
+    shared.scene.set(look.clone(), &shared.board).unwrap();
+    for shown in 1..=3 {
+        paint(&mut bench, &mut lights_loop);
+        assert_eq!(rig.hardware("toy-screen").pictures.len(), shown);
+    }
+    look.screens[0].gauges.clear();
+    shared.scene.set(look, &shared.board).unwrap();
+    paint(&mut bench, &mut lights_loop);
+    assert_eq!(rig.hardware("toy-screen").pictures.len(), 4);
+}
+
+#[test]
 fn mistakes_in_gauges_are_errors() {
     let rig = Rig::new(&["toy-hub", "toy-screen"]);
     let (bench, _) = started(&rig);
@@ -282,7 +310,7 @@ fn mistakes_in_gauges_are_errors() {
         });
     };
     for (look, problem) in [
-        (gauges(vec![]), "a picture or gauges"),
+        (gauges(vec![]), "a picture, gauges or an orbit"),
         (gauges(vec![gauge("cpu-load"); 3]), "room for 2"),
         (gauges(vec![gauge("mood")]), "cannot show `mood`"),
         (with(&sensor, "cpu-load"), "takes no sensor"),

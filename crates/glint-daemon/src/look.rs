@@ -9,7 +9,7 @@ use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use glint_client::types::{self, Light, Look, Panel, Screen};
 use glint_core::device::{Overlay, PanelSettings, ScreenSettings, Zone};
@@ -29,6 +29,8 @@ const MAX_PICTURE: u64 = 64 << 20;
 const MAX_SCREENS: usize = 16;
 const MAX_LIGHTS: usize = 256;
 const MAX_LABEL: usize = 16;
+/// Seconds.
+const ORBIT_ROUND: u32 = 16;
 
 /// Values of a panel, in the order of [`PanelSettings::shown`].
 const VALUES: [&str; 8] = [
@@ -79,6 +81,8 @@ pub struct Projection {
     pub device: String,
     pub picture: Option<PathBuf>,
     pub gauges: Vec<(Source, Gauge)>,
+    /// Colors and the time of one round.
+    pub orbit: Option<(Vec<Rgb>, Duration)>,
     pub settings: ScreenSettings,
     /// Decoded for this size. `None` without a picture or if the screen was missing.
     pub clip: Option<((u16, u16), Arc<Clip>)>,
@@ -400,6 +404,7 @@ fn gauge(gauge: &types::Gauge) -> Result<(Source, Gauge), String> {
         label: label.into(),
         colors,
         text: gauge.text.as_deref().map_or(Ok(white), color)?,
+        ring: true,
     };
     Ok((source, shown))
 }
@@ -439,6 +444,17 @@ fn lamp(light: &Light) -> Result<Lamp, String> {
     })
 }
 
+/// Colors, and the time of one round.
+fn orbit(orbit: &types::Orbit) -> Result<(Vec<Rgb>, Duration), String> {
+    let speed = orbit.speed.unwrap_or(ORBIT_ROUND);
+    if !(1..=3600).contains(&speed) {
+        return Err(format!("an orbit takes 1 to 3600 seconds, not {speed}"));
+    }
+    let colors = orbit.colors.iter().map(|c| color(c));
+    let colors = colors.collect::<Result<_, _>>()?;
+    Ok((colors, Duration::from_secs(speed.into())))
+}
+
 fn projection(screen: &Screen) -> Result<Projection, String> {
     let brightness = screen.brightness.unwrap_or(100);
     if brightness > 100 {
@@ -452,16 +468,22 @@ fn projection(screen: &Screen) -> Result<Projection, String> {
         other => return Err(format!("rotation {other} is not 0, 90, 180 or 270")),
     };
     let device = &screen.device;
-    if screen.picture.is_none() && screen.gauges.is_empty() {
-        return Err(format!("`{device}` needs a picture or gauges"));
+    if screen.picture.is_none() && screen.gauges.is_empty() && screen.orbit.is_none() {
+        return Err(format!("`{device}` needs a picture, gauges or an orbit"));
     }
     if screen.gauges.len() > MAX_GAUGES {
         return Err(format!("`{device}` has room for {MAX_GAUGES} gauges"));
     }
+    let orbit = screen.orbit.as_ref().map(orbit).transpose()?;
+    let mut gauges: Vec<_> = screen.gauges.iter().map(gauge).collect::<Result<_, _>>()?;
+    for (_, gauge) in &mut gauges {
+        gauge.ring = orbit.is_none();
+    }
     Ok(Projection {
         device: device.clone(),
         picture: screen.picture.as_ref().map(PathBuf::from),
-        gauges: screen.gauges.iter().map(gauge).collect::<Result<_, _>>()?,
+        gauges,
+        orbit,
         settings: ScreenSettings {
             brightness,
             rotation,

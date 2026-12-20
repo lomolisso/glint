@@ -18,7 +18,7 @@ interval = 5
 
 | Screen | Pictures | What glint shows |
 |---|---|---|
-| Corsair LCD cap, 480x480 | Sent live, nothing is stored | Pictures, animations, live gauges |
+| Corsair LCD cap, 480x480 | Sent live, nothing is stored | Pictures, animations, live gauges, moving lines |
 | AORUS LCD Edge View, 320x170 | Each one is written to flash memory | Live values, a clock, or the stored picture |
 
 ## Corsair LCD cap
@@ -65,6 +65,27 @@ temperature, as for [lights](lighting.md).
 
 Values change once per second. One that cannot be read is shown as `--`. With a `picture`, the gauges are
 drawn over it.
+
+### Orbit
+
+An orbit is a set of lines that circle the center all the time. The gauges are then shown without their
+ring, as a number in the middle:
+
+```toml
+[[screens]]
+device = "corsair-elite-lcd-cap"
+
+[screens.orbit]
+colors = ["#e8001c", "#2060c8"]
+speed = 16
+
+[[screens.gauges]]
+value = "cpu-temperature"
+```
+
+`colors` run around the circle, and the last one runs back into the first. They are white if left out.
+`speed` is the time of one round in seconds, 1 to 3600, or 16 if left out. Some lines go two or three
+times as fast. An orbit also works without gauges, and over a `picture`.
 
 The screen is a USB device of its own. A problem with it cannot delay the pump.
 

@@ -6,10 +6,11 @@ use std::time::{Duration, Instant};
 
 use glint_cooling::source::Reader;
 use glint_core::types::CONTROL_PERIOD;
-use glint_core::{Celsius, Rgb};
+use glint_core::{Celsius, Frame, Rgb};
 use glint_effects::effect::Effect;
 use glint_effects::gauge::{Gauge, Layer};
 use glint_effects::layout::Layout;
+use glint_effects::orbit::Orbit;
 use glint_effects::screen::STILL;
 
 use crate::board::Status;
@@ -39,6 +40,7 @@ struct Projector {
     projection: Projection,
     /// The gauges as drawn for a size of the screen.
     layer: Option<((u16, u16), Layer)>,
+    orbit: Option<((u16, u16), Orbit)>,
     /// When the next picture is due.
     next: Instant,
 }
@@ -154,6 +156,7 @@ impl Lights {
         let projector = |projection| Projector {
             projection,
             layer: None,
+            orbit: None,
             next: now,
         };
         self.projectors = projections.into_iter().map(projector).collect();
@@ -277,7 +280,8 @@ impl Lights {
 }
 
 impl Projector {
-    /// Posts the picture if it is due: an animation at its own delays, anything else every second.
+    /// Posts the picture if it is due: an animation at its own delays, an orbit
+    /// with every frame, anything else every second.
     fn project(
         &mut self,
         now: Instant,
@@ -289,6 +293,7 @@ impl Projector {
             settings,
             clip,
             gauges,
+            orbit,
             ..
         } = &self.projection;
         let status = devices.get(device)?;
@@ -299,15 +304,25 @@ impl Projector {
                 Some((_, clip)) => clip.frame(time).map(|(frame, left)| (Some(frame), left))?,
                 None => (None, STILL),
             };
-            let frame = if gauges.is_empty() {
-                picture?.clone()
-            } else {
+            let mut frame = match picture {
+                Some(picture) => picture.clone(),
+                None => Frame::solid(size.0, size.1, Rgb::BLACK),
+            };
+            let mut left = left;
+            if let Some((colors, round)) = orbit {
+                if self.orbit.as_ref().is_none_or(|(drawn, _)| *drawn != size) {
+                    self.orbit = Some((size, Orbit::new(colors, size.0, size.1)));
+                }
+                self.orbit.as_ref()?.1.draw(time, *round, &mut frame);
+                left = left.min(FRAME);
+            }
+            if !gauges.is_empty() {
                 if self.layer.as_ref().is_none_or(|(drawn, _)| *drawn != size) {
                     let gauges: Vec<Gauge> = gauges.iter().map(|(_, g)| g.clone()).collect();
                     self.layer = Some((size, Layer::new(&gauges, size.0, size.1)));
                 }
-                self.layer.as_ref()?.1.over(picture)
-            };
+                self.layer.as_ref()?.1.draw(&mut frame);
+            }
             let settings = *settings;
             mailbox.post_picture(device, Some(Picture { settings, frame }));
             self.next = now + left;

@@ -65,7 +65,15 @@ type Screen (
   picture: ?string,
   brightness: ?int,
   rotation: ?int,
+  orbit: ?Orbit,
   gauges: []Gauge
+)
+
+# Lines that circle the center of a screen, in `colors` that run around it. `speed` is the time of
+# one round in seconds. Gauges are shown without a ring then.
+type Orbit (
+  colors: []string,
+  speed: ?int
 )
 
 # A live number with a ring that `max` fills. `value` is `cpu-temperature`, `gpu-temperature`,

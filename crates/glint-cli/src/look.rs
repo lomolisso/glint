@@ -62,7 +62,7 @@ pub fn one_color(look: Look, devices: &[Device], color: String) -> Result<Look> 
 
 #[cfg(test)]
 mod tests {
-    use glint_client::types::{Gauge, Overlay, Panel, Screen, SensorRef, Stop};
+    use glint_client::types::{Gauge, Orbit, Overlay, Panel, Screen, SensorRef, Stop};
 
     use super::*;
 
@@ -123,6 +123,10 @@ mod tests {
                 device: "cap".into(),
                 picture: Some("/a/b.png".into()),
                 rotation: Some(90),
+                orbit: Some(Orbit {
+                    colors: vec!["#ff0000".into()],
+                    speed: Some(8),
+                }),
                 gauges: vec![Gauge {
                     value: "cpu-load".into(),
                     max: Some(50),
