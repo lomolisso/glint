@@ -140,11 +140,22 @@ fn records<const N: usize>(endpoint: Endpoint, reply: &[u8]) -> Option<&[[u8; N]
     data.as_chunks().0.get(..usize::from(*count))
 }
 
-/// The speed channels with something connected. Only status 01 says that nothing is.
+/// Status of a speed channel whose speed the hub can read.
+pub const TURNING: u8 = 0x07;
+/// Status of a speed channel with nothing connected. No other status says that.
+pub const EMPTY: u8 = 0x01;
+
+/// The status of every speed channel.
 pub fn channels(reply: &[u8]) -> Option<Vec<u8>> {
-    let status = (0..=u8::MAX).zip(records(CHANNELS, reply)?);
-    let present = status.filter(|(_, [status])| *status != 0x01);
-    Some(present.map(|(channel, _)| channel).collect())
+    let status = records(CHANNELS, reply)?.iter();
+    Some(status.map(|[status]| *status).collect())
+}
+
+/// The speed channels that may have something connected.
+pub fn connected(status: &[u8]) -> Vec<u8> {
+    let channels = (0..=u8::MAX).zip(status);
+    let connected = channels.filter(|(_, status)| **status != EMPTY);
+    connected.map(|(channel, _)| channel).collect()
 }
 
 /// RPM of every channel, 0 for an empty one.

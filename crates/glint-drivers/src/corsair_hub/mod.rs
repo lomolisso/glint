@@ -27,6 +27,10 @@ const RETRY_PAUSE: Duration = Duration::from_millis(100);
 const SPEED_ATTEMPTS: usize = 3;
 /// The hub needs this long to find the devices on its LED ports.
 const LED_START: Duration = Duration::from_millis(500);
+/// After power on, also at the end of a sleep, the hub needs a moment to tell empty channels from
+/// used ones.
+const CHANNEL_PAUSE: Duration = Duration::from_millis(250);
+const CHANNEL_ATTEMPTS: usize = 12;
 /// The Core XT leaves software mode after about 30 s of silence, the Core within 60 s.
 const KEEPALIVE: Duration = Duration::from_secs(5);
 
@@ -148,6 +152,39 @@ impl Hub {
         Ok(())
     }
 
+    fn drive_at_full_speed(&mut self, status: &[u8]) -> Result<()> {
+        self.channels = wire::connected(status);
+        let full: Vec<_> = self.channels.iter().map(|id| Duty::full(*id)).collect();
+        self.set_duties(&full)
+    }
+
+    /// Asks again while the status of a channel is unclear. One that turned once stays, whatever
+    /// the hub says later. One that never gets clear counts as connected.
+    fn settle_channels(&mut self, mut status: Vec<u8>) -> Result<()> {
+        let clear = |status: &u8| matches!(*status, wire::TURNING | wire::EMPTY);
+        tracing::info!("status of the speed channels: {status:02x?}");
+        for _ in 0..CHANNEL_ATTEMPTS {
+            if status.iter().all(clear) {
+                break;
+            }
+            self.io.pause(CHANNEL_PAUSE);
+            let mut next = self.read(wire::CHANNELS, wire::channels)?;
+            for (next, last) in next.iter_mut().zip(&status) {
+                if *last == wire::TURNING {
+                    *next = wire::TURNING;
+                }
+            }
+            if next != status {
+                tracing::info!("status of the speed channels: {next:02x?}");
+            }
+            status = next;
+        }
+        if wire::connected(&status) != self.channels {
+            self.drive_at_full_speed(&status)?;
+        }
+        Ok(())
+    }
+
     fn start_led_ports(&mut self) -> Result<()> {
         let first = match self.params.first_led_port {
             FirstLedPort::Pump => 0,
@@ -224,9 +261,8 @@ impl Device for Hub {
     fn init(&mut self) -> Result<Info> {
         let firmware = self.query("firmware", wire::FIRMWARE, wire::firmware)?;
         self.request("software mode", wire::SOFTWARE_MODE, &[])?;
-        self.channels = self.read(wire::CHANNELS, wire::channels)?;
-        let full: Vec<_> = self.channels.iter().map(|id| Duty::full(*id)).collect();
-        self.set_duties(&full)?;
+        let channels = self.read(wire::CHANNELS, wire::channels)?;
+        self.drive_at_full_speed(&channels)?;
 
         self.start_led_ports()?;
         if self.params.cooler_info {
@@ -244,6 +280,7 @@ impl Device for Hub {
             self.request("restart LED ports", wire::RESTART_LED_PORTS, &[])?;
         }
         self.leds = zones.iter().map(|z| z.leds).sum();
+        self.settle_channels(channels)?;
         Ok(Info {
             firmware: Some(firmware),
             zones,

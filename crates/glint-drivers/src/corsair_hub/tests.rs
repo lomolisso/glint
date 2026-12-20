@@ -1,3 +1,4 @@
+use std::collections::VecDeque;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -47,6 +48,8 @@ struct Model {
     stale: Vec<u8>,
     /// Answer 03 to mode and firmware commands too, outside of software mode.
     strict: bool,
+    /// What the hub says about its channels later, one reply per read.
+    later: VecDeque<&'static str>,
 }
 
 impl Model {
@@ -58,6 +61,7 @@ impl Model {
             open: [None; 2],
             stale: Vec::new(),
             strict: false,
+            later: VecDeque::new(),
         }
     }
 
@@ -75,12 +79,16 @@ impl Model {
         Self::new(384, [XT_PORTS, XT_CHANNELS, XT_SPEEDS, XT_TEMPERATURES])
     }
 
-    /// Replaces the reply with the same data type.
     fn with(mut self, reply: &str) -> Self {
+        self.replace(reply);
+        self
+    }
+
+    /// Replaces the reply with the same data type.
+    fn replace(&mut self, reply: &str) {
         let kind = |r: &str| bytes(r, 384)[3];
         let old = self.replies.iter_mut().find(|r| kind(r) == kind(reply));
         *old.unwrap() = reply.into();
-        self
     }
 
     fn read(&self, id: u8) -> Vec<u8> {
@@ -118,6 +126,11 @@ impl Model {
                 ok = self.open[1] == Some(id);
                 answer = self.read(id);
                 self.stale = answer[3..].to_vec();
+                if id == wire::CHANNELS.id
+                    && let Some(next) = self.later.pop_front()
+                {
+                    self.replace(next);
+                }
             }
             [0x06, 0x01, ..] => ok = matches!(self.open[1], Some(0x18 | 0x1e)),
             [0x06 | 0x07, 0x00, ..] => ok = self.open[0] == Some(0x22),
@@ -418,7 +431,7 @@ mod vectors {
             [None, fan, fan, fan, fan, fan, fan]
         );
         assert_eq!(
-            wire::channels(&reply(CORE_CHANNELS)).unwrap(),
+            wire::connected(&wire::channels(&reply(CORE_CHANNELS)).unwrap()),
             [0, 1, 2, 3, 4]
         );
         assert_eq!(
@@ -501,7 +514,8 @@ mod recorded {
                 assert_eq!(ports, [first, fan, fan, fan, fan, last, last]);
             }
             "read-channels" => {
-                let channels = hub.read(wire::CHANNELS, wire::channels).unwrap();
+                let status = hub.read(wire::CHANNELS, wire::channels).unwrap();
+                let channels = wire::connected(&status);
                 assert_eq!(channels, (0..if core { 5 } else { 6 }).collect::<Vec<_>>());
             }
             "read-speeds" => {
@@ -635,8 +649,41 @@ mod behavior {
     #[test]
     fn unclear_channels_are_driven() {
         let channels = "00 08 00 09 00 06 07 02 01 00 55 01";
-        let (_, info) = started(XT, &Model::xt().with(channels).fake());
+        let fake = Model::xt().with(channels).fake();
+        let (_, info) = started(XT, &fake);
         assert_eq!(info.cooling, [0, 1, 3, 4]);
+        let asked = fake.pauses().iter().filter(|p| **p == CHANNEL_PAUSE).count();
+        assert_eq!(asked, CHANNEL_ATTEMPTS);
+    }
+
+    /// The end of a sleep: nothing is clear at first, then the empty channels are.
+    #[test]
+    fn empty_channels_are_dropped_once_they_are_clear() {
+        let mut model = Model::core().with("00 08 00 09 00 07 07 07 00 00 00 00 00");
+        model.later = ["00 08 00 09 00 07 07 07 07 07 00 00 01", CORE_CHANNELS].into();
+        let (_, info) = started(CORE, &model.fake());
+        assert_eq!(info.cooling, [0, 1, 2, 3, 4]);
+    }
+
+    #[test]
+    fn a_channel_that_turned_is_never_dropped() {
+        let mut model = Model::core().with("00 08 00 09 00 07 07 07 07 07 07 01 00");
+        model.later = ["00 08 00 09 00 07 01 07 07 07 07 01 01"].into();
+        let (_, info) = started(CORE, &model.fake());
+        assert_eq!(info.cooling, [0, 1, 2, 3, 4]);
+    }
+
+    #[test]
+    fn a_channel_found_late_starts_at_full_speed() {
+        let mut model = Model::core().with("00 08 00 09 00 07 00 01 07 07 07 01 01");
+        model.later = [CORE_CHANNELS].into();
+        let fake = model.fake();
+        let (_, info) = started(CORE, &fake);
+        assert_eq!(info.cooling, [0, 1, 2, 3, 4]);
+        let speeds = |p: &&Vec<u8>| p[2..4] == [0x06, 0x01] && p[8] == wire::DUTIES.data_type;
+        let sent = written(&fake);
+        let last = sent.iter().rfind(speeds).unwrap();
+        assert_eq!(last[10..14], [5, 0, 0, 100]);
     }
 
     #[test]
