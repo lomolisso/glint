@@ -15,7 +15,7 @@ use anyhow::{Context, Result, anyhow, bail, ensure};
 use clap::{Args, Parser, Subcommand};
 use glint_client::Client;
 use glint_core::data::Catalog;
-use glint_core::discovery::discover;
+use glint_core::discovery::{UDEV, discover};
 use tracing_subscriber::EnvFilter;
 
 #[cfg(unix)]
@@ -153,7 +153,7 @@ fn run(command: Command) -> Result<()> {
     match command {
         Command::Scan { all, system } => {
             let catalog = catalog()?;
-            let devices = catalog.detect(discover(&system.sysfs)?);
+            let devices = catalog.detect(discover(&system.sysfs, UDEV.as_ref())?);
             print(&scan::text(&devices, all))
         }
         Command::Status { watch, json } => show_status(watch, json),
@@ -177,7 +177,7 @@ fn run(command: Command) -> Result<()> {
         }
         Command::Setup { config, system } => {
             let catalog = catalog()?;
-            let devices = catalog.detect(discover(&system.sysfs)?);
+            let devices = catalog.detect(discover(&system.sysfs, UDEV.as_ref())?);
             run_setup(&config, &setup::Machine::new(&devices, &system.sysfs))
         }
         Command::Check { file } => check(&file),

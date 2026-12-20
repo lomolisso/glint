@@ -26,9 +26,12 @@ use crate::bus::Found;
 /// SPD address of slot 0.
 const SPD_BASE: u8 = 0x50;
 
-/// Lists HID devices, graphics card adapters and memory modules. The argument is the sysfs root
-/// on Linux and has no meaning here.
-pub fn discover(_: &Path) -> io::Result<Vec<Found>> {
+/// Where udev keeps its device data on Linux. No meaning here, it keeps the signatures the same.
+pub const UDEV: &str = "";
+
+/// Lists HID devices, graphics card adapters and memory modules. The arguments are the sysfs root
+/// and the udev data on Linux and have no meaning here.
+pub fn discover(_: &Path, _: &Path) -> io::Result<Vec<Found>> {
     let mut found = hid_devices()?;
     found.extend(nvapi::adapters());
     found.extend(memory());
@@ -277,7 +280,7 @@ mod tests {
 
     #[test]
     fn this_computer_can_be_listed() {
-        let found = discover(Path::new("/sys")).unwrap();
+        let found = discover(Path::new("/sys"), UDEV.as_ref()).unwrap();
         for device in &found {
             if let Found::Hid { node, .. } = device {
                 assert!(node.to_str().unwrap().starts_with(r"\\?\"));

@@ -23,7 +23,11 @@ glint reads what the kernel lists in sysfs. It sends nothing and scans no bus.
 |---|---|
 | USB (HID) | Vendor and product ID, and the interface if needed |
 | Graphics card (I2C) | All four PCI IDs, the name of the adapter and one address |
-| Memory (SMBus) | Start of the part number, which the kernel driver `spd5118` provides |
+| Memory (SMBus) | Start of the part number, from the kernel driver `spd5118` |
+
+Some boards protect the memory from writes, and the kernel then cannot read the part number. Leave the
+protection on: glint uses the memory list of the firmware instead. That list does not say which module
+is which, so it only helps if all modules are the same.
 
 IDs must match exactly. The part number is the only one that can be given by its start. glint does
 not try other adapters or addresses if the device does not answer.

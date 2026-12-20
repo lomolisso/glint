@@ -4,6 +4,7 @@ use std::fs::{self, File};
 use std::io;
 use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
+use std::sync::Once;
 
 use crate::bus::{DISPLAY_CLASS, Found, PciId};
 
@@ -11,9 +12,12 @@ use crate::bus::{DISPLAY_CLASS, Found, PciId};
 const PART_OFFSET: u64 = 0x209;
 const PART_LENGTH: usize = 18;
 
+/// Where udev keeps what it knows about devices.
+pub const UDEV: &str = "/run/udev/data";
+
 /// Reads `<sysfs>/class/hidraw`, `<sysfs>/class/i2c-dev` and the `spd5118` eeprom files.
-/// `sysfs` is `/sys`, or a copy of it in tests.
-pub fn discover(sysfs: &Path) -> io::Result<Vec<Found>> {
+/// `sysfs` is `/sys` and `udev` is [`UDEV`], or copies of them in tests.
+pub fn discover(sysfs: &Path, udev: &Path) -> io::Result<Vec<Found>> {
     let mut found = Vec::new();
     for dir in entries(&sysfs.join("class/hidraw"))? {
         let device = hid(&dir);
@@ -29,7 +33,7 @@ pub fn discover(sysfs: &Path) -> io::Result<Vec<Found>> {
     }
     for dir in adapters {
         found.extend(gpu_adapter(&dir));
-        found.extend(memory(&dir));
+        found.extend(memory(&dir, udev));
     }
     Ok(found)
 }
@@ -139,28 +143,56 @@ fn gpu_adapter(dir: &Path) -> Option<Found> {
 
 /// The memory modules on an adapter, as far as the kernel driver `spd5118` holds them.
 /// glint never reads an SPD over the bus itself.
-fn memory(adapter: &Path) -> Vec<Found> {
-    let module = |dir: PathBuf| {
+fn memory(adapter: &Path, udev: &Path) -> Vec<Found> {
+    let chip = |dir: PathBuf| {
         // Bus number and address, as in 0-0050.
         let (_, address) = dir.file_name()?.to_str()?.split_once('-')?;
-        let spd_address = u8::try_from(hex(address)?).ok()?;
-        if !fs::read_link(dir.join("driver")).ok()?.ends_with("spd5118") {
-            return None;
-        }
-        let mut part = [0; PART_LENGTH];
-        File::open(dir.join("eeprom"))
-            .and_then(|eeprom| eeprom.read_exact_at(&mut part, PART_OFFSET))
-            .inspect_err(|e| tracing::warn!("skipped {}: {e}", dir.display()))
-            .ok()?;
-        let part = String::from_utf8_lossy(&part);
+        let address = u8::try_from(hex(address)?).ok()?;
+        let held = fs::read_link(dir.join("driver")).ok()?.ends_with("spd5118");
+        held.then_some((dir, address))
+    };
+    let entries = entries(&adapter.join("device")).unwrap_or_default();
+    let chips: Vec<_> = entries.into_iter().filter_map(chip).collect();
+    let module = |(dir, spd_address): &(PathBuf, u8)| {
+        let part = part_number(dir).or_else(|e| {
+            firmware_part(udev, chips.len()).ok_or_else(|| {
+                static WARN: Once = Once::new();
+                WARN.call_once(|| {
+                    tracing::warn!("memory skipped, {} cannot be read: {e}", dir.display());
+                });
+            })
+        });
         Some(Found::Memory {
             node: node(adapter)?,
-            spd_address,
-            part: part.trim_end_matches(['\0', ' ']).into(),
+            spd_address: *spd_address,
+            part: part.ok()?,
         })
     };
-    let chips = entries(&adapter.join("device")).unwrap_or_default();
-    chips.into_iter().filter_map(module).collect()
+    chips.iter().filter_map(module).collect()
+}
+
+/// Fails on every board whose firmware protects the SPD from writes: the part number is on another
+/// page than the one that is open, and turning the page is a write.
+fn part_number(chip: &Path) -> io::Result<String> {
+    let mut part = [0; PART_LENGTH];
+    File::open(chip.join("eeprom"))?.read_exact_at(&mut part, PART_OFFSET)?;
+    let part = String::from_utf8_lossy(&part);
+    Ok(part.trim_end_matches(['\0', ' ']).into())
+}
+
+/// The part number from the memory list of the firmware, which udev keeps. The list does not say
+/// which address a module has, so this works only if all modules are the same.
+fn firmware_part(udev: &Path, modules: usize) -> Option<String> {
+    let list = text(udev.join("+dmi:id"))?;
+    let parts: Vec<_> = list
+        .lines()
+        .filter_map(|line| line.strip_prefix("E:MEMORY_DEVICE_")?.split_once('='))
+        .filter(|(key, _)| key.ends_with("_PART_NUMBER"))
+        .map(|(_, part)| part.trim())
+        .collect();
+    let part = *parts.first()?;
+    let same = parts.len() == modules && parts.iter().all(|p| *p == part);
+    (same && !part.is_empty()).then(|| part.into())
 }
 
 #[cfg(test)]
@@ -180,6 +212,10 @@ mod tests {
     struct Tree(tempfile::TempDir);
 
     impl Tree {
+        fn discover(&self) -> io::Result<Vec<Found>> {
+            discover(self.0.path(), &self.0.path().join("udev"))
+        }
+
         fn file(&self, path: &str, data: impl AsRef<[u8]>) {
             let path = self.0.path().join(path);
             fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -294,7 +330,7 @@ mod tests {
     fn finds_the_hid_devices_with_their_interfaces() {
         let tree = machine(None);
         let mut hids = Vec::new();
-        for found in discover(tree.0.path()).unwrap() {
+        for found in tree.discover().unwrap() {
             if let Found::Hid {
                 node,
                 vendor,
@@ -327,7 +363,7 @@ mod tests {
     #[test]
     fn finds_the_adapters_of_graphics_cards_only() {
         let mut nvidia = Vec::new();
-        for found in discover(machine(Some("spd5118")).0.path()).unwrap() {
+        for found in machine(Some("spd5118")).discover().unwrap() {
             let Found::GpuI2c {
                 node,
                 adapter,
@@ -356,7 +392,7 @@ mod tests {
 
     #[test]
     fn finds_the_memory_modules() {
-        let mut found = discover(machine(Some("spd5118")).0.path()).unwrap();
+        let mut found = machine(Some("spd5118")).discover().unwrap();
         found.retain(is_memory);
         let expected = [0x50, 0x51, 0x52, 0x53].map(|spd_address| Found::Memory {
             node: "/dev/i2c-0".into(),
@@ -366,10 +402,45 @@ mod tests {
         assert_eq!(found, expected);
     }
 
+    /// Only the first page of each SPD can be read, as with a write protection.
+    fn protected(parts: &[&str]) -> Tree {
+        let tree = machine(Some("spd5118"));
+        for address in 0x50..=0x53 {
+            let chip = format!("{ROOT}/0000:00:1f.4/i2c-0/0-{address:04x}");
+            tree.file(&format!("{chip}/eeprom"), [0; 128]);
+        }
+        let mut list = String::from("E:MEMORY_ARRAY_NUM_DEVICES=4\n");
+        for (n, part) in parts.iter().enumerate() {
+            let device = format!("E:MEMORY_DEVICE_{n}");
+            list += &format!("{device}_MANUFACTURER=Corsair\n{device}_PART_NUMBER={part}\n");
+        }
+        tree.file("udev/+dmi:id", list);
+        tree
+    }
+
+    #[test]
+    fn protected_modules_are_known_from_the_firmware() {
+        let mut found = protected(&["CMT32GX5M2E6000C36"; 4]).discover().unwrap();
+        found.retain(is_memory);
+        let mut readable = machine(Some("spd5118")).discover().unwrap();
+        readable.retain(is_memory);
+        assert_eq!(found, readable);
+    }
+
+    #[test]
+    fn protected_modules_that_differ_are_skipped() {
+        let part = "CMT32GX5M2E6000C36";
+        let lists: [&[&str]; 4] = [&[part, part, part, "other"], &[part; 3], &[""; 4], &[]];
+        for parts in lists {
+            let found = protected(parts).discover().unwrap();
+            assert!(!found.iter().any(is_memory), "{parts:?}");
+        }
+    }
+
     #[test]
     fn no_memory_without_its_kernel_driver() {
         for driver in [None, Some("ee1004")] {
-            let found = discover(machine(driver).0.path()).unwrap();
+            let found = machine(driver).discover().unwrap();
             assert!(!found.iter().any(is_memory), "{driver:?}");
             assert!(!found.is_empty());
         }
@@ -379,14 +450,14 @@ mod tests {
     fn a_broken_entry_does_not_hide_the_others() {
         let tree = machine(None);
         tree.link("class/hidraw/hidraw99", "../../devices/gone");
-        let complete = discover(machine(None).0.path()).unwrap();
-        assert_eq!(discover(tree.0.path()).unwrap(), complete);
+        let complete = machine(None).discover().unwrap();
+        assert_eq!(tree.discover().unwrap(), complete);
     }
 
     #[test]
     fn a_system_without_these_buses_is_empty() {
         let empty = tempfile::tempdir().unwrap();
-        assert_eq!(discover(empty.path()).unwrap(), []);
+        assert_eq!(discover(empty.path(), empty.path()).unwrap(), []);
     }
 
     #[test]

@@ -14,6 +14,7 @@ use glint_core::TransportError;
 use glint_core::bus::Found;
 use glint_core::data::{self, Catalog};
 use glint_core::device::PanelStats;
+use glint_core::discovery;
 use glint_core::transport::{self, I2cAddress, Io};
 
 use crate::board::Board;
@@ -66,7 +67,7 @@ impl System {
             proc: "/proc".into(),
             owner: 0,
             catalog,
-            discover: Box::new(|| glint_core::discovery::discover("/sys".as_ref())),
+            discover: Box::new(|| discovery::discover("/sys".as_ref(), discovery::UDEV.as_ref())),
             open: Box::new(transport::open),
             card: Box::new(move |card| cards.read(card)),
         })
@@ -92,7 +93,7 @@ impl System {
             proc: PathBuf::new(),
             owner: 0,
             catalog,
-            discover: Box::new(|| glint_core::discovery::discover("".as_ref())),
+            discover: Box::new(|| discovery::discover("".as_ref(), discovery::UDEV.as_ref())),
             open: Box::new(transport::open),
             card: Box::new(move |card| cards.read(card)),
         })
