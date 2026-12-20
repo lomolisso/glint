@@ -205,6 +205,11 @@ impl Session {
                 "the driver and its registry entry disagree about cooling".into(),
             ));
         }
+        self.set_channels(&info.cooling)?;
+        Ok(info)
+    }
+
+    fn set_channels(&mut self, connected: &[u8]) -> Result<(), DeviceError> {
         let rules = self.handle.rules.iter();
         let pumps = rules
             .filter(|r| r.role == Role::Pump)
@@ -216,14 +221,29 @@ impl Session {
                     .map(|r| *r.0),
             );
         for pump in pumps {
-            if !info.cooling.contains(&pump) {
+            if !connected.contains(&pump) {
                 return Err(DeviceError::Invalid(format!(
                     "the pump on channel {pump} is missing"
                 )));
             }
         }
-        self.channels = data::channels(&self.handle.rules, &info.cooling, &self.roles);
-        Ok(info)
+        self.channels = data::channels(&self.handle.rules, connected, &self.roles);
+        Ok(())
+    }
+
+    /// Asks a device that still looks for its fans. `true` if [`Self::channels`] changed. It is an
+    /// error if a pump is missing.
+    pub fn find_channels(&mut self) -> Result<bool, DeviceError> {
+        let found = match self.device()?.cooling() {
+            Some(cooling) => cooling.found()?,
+            None => None,
+        };
+        let Some(found) = found else {
+            return Ok(false);
+        };
+        let before = self.channels.clone();
+        self.set_channels(&found)?;
+        Ok(before != self.channels)
     }
 
     fn device(&mut self) -> Result<&mut dyn Device, DeviceError> {

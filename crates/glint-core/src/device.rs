@@ -159,6 +159,12 @@ pub trait Cooling {
     fn set_duties(&mut self, duties: &[Duty]) -> Result<()>;
     /// Current speeds. A stopped fan reads 0, never its last value.
     fn speeds(&mut self) -> Result<Vec<Rpm>>;
+    /// For a device that still looks for its fans after `init`: the connected channels, once when
+    /// it is done. Until then, [`Info::cooling`] has every channel that may be connected. New
+    /// channels already run at [`Duty::full`].
+    fn found(&mut self) -> Result<Option<Vec<u8>>> {
+        Ok(None)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]

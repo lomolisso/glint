@@ -68,6 +68,8 @@ pub struct Hardware {
     pub broken: Vec<u8>,
     /// Takes no speed but 100, so it starts well and fails later.
     pub only_full_speed: bool,
+    /// The device has found out that only the pump is connected.
+    pub found: bool,
     /// Commands that panic.
     pub panics: Vec<u8>,
 }
@@ -83,6 +85,7 @@ impl Hardware {
         let mut reply = vec![command];
         match command {
             1 => self.mode = data[0],
+            12 => reply.push(u8::from(self.found)),
             2 => self
                 .duties
                 .extend(data.as_chunks::<2>().0.iter().map(|d| (d[0], d[1]))),
@@ -206,6 +209,11 @@ impl Cooling for Toy {
             rpm: u16::from(rpm) * 10,
         };
         Ok(speeds.map(rpm).collect())
+    }
+
+    fn found(&mut self) -> Result<Option<Vec<u8>>> {
+        let found = self.request(&[12])?[0] == 1;
+        Ok(found.then(|| vec![0]))
     }
 }
 

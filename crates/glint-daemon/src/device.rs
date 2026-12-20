@@ -15,7 +15,7 @@ use glint_core::data::{Detected, Entry};
 use glint_core::device::{PanelSettings, Progress, ScreenSettings, Upload};
 use glint_core::session::{self, Markers, Session};
 use glint_core::types::CONTROL_PERIOD;
-use glint_core::{DeviceError, Info, Rgb, Role, TransportError};
+use glint_core::{CoolingChannel, DeviceError, Info, Rgb, Role, TransportError};
 
 use crate::board::{PanelInfo, SensorReading};
 use crate::config::{Config, DeviceConfig};
@@ -427,11 +427,7 @@ impl Unit {
         self.panel = None;
         self.upload_at = None;
 
-        let rules = &self.member.entry.info.cooling;
-        let roles = &self.config.roles;
-        let asked = |id| {
-            !roles.contains_key(&id) && rules.iter().find(|r| r.channel == id).is_none_or(|r| r.ask)
-        };
+        let shown = self.shown_channels(&channels);
         let number = &mut self.session_number;
         self.shared.board.update(&self.member.name, |status| {
             let device = &mut status.device;
@@ -446,20 +442,7 @@ impl Unit {
                     leds: z.leds as u32,
                 })
                 .collect();
-            device.channels = channels
-                .iter()
-                .map(|c| types::Channel {
-                    name: c.name().into(),
-                    role: match c.role() {
-                        Role::Pump => types::Role::Pump,
-                        Role::Fan => types::Role::Fan,
-                    },
-                    asked: asked(c.id()),
-                    percent: Some(100),
-                    rpm: None,
-                    stalled: false,
-                })
-                .collect();
+            device.channels = shown;
             device.sensors = info
                 .sensors
                 .iter()
@@ -481,6 +464,53 @@ impl Unit {
                     value: Err("not read yet".into()),
                 })
                 .collect();
+            status.session += 1;
+            *number = status.session;
+        });
+    }
+
+    /// Channels for the API, at 100 percent.
+    fn shown_channels(&self, channels: &[CoolingChannel]) -> Vec<types::Channel> {
+        let rules = &self.member.entry.info.cooling;
+        let asked = |id| {
+            !self.config.roles.contains_key(&id)
+                && rules.iter().find(|r| r.channel == id).is_none_or(|r| r.ask)
+        };
+        let shown = channels.iter().map(|c| types::Channel {
+            name: c.name().into(),
+            role: match c.role() {
+                Role::Pump => types::Role::Pump,
+                Role::Fan => types::Role::Fan,
+            },
+            asked: asked(c.id()),
+            percent: Some(100),
+            rpm: None,
+            stalled: false,
+        });
+        shown.collect()
+    }
+
+    /// The device has found its fans. The new session number makes a new controller.
+    fn channels_found(&mut self, now: Instant) {
+        let Some(session) = &self.session else {
+            return;
+        };
+        let channels = session.channels().to_vec();
+        let names: Vec<_> = channels.iter().map(CoolingChannel::name).collect();
+        tracing::info!("connected: {}", names.join(", "));
+        self.keeper.set_channels(&channels, now);
+        self.cools = !channels.is_empty();
+        let mut shown = self.shown_channels(&channels);
+        let number = &mut self.session_number;
+        self.shared.board.update(&self.member.name, |status| {
+            for channel in &mut shown {
+                let mut old = status.device.channels.iter();
+                if let Some(old) = old.find(|c| c.name == channel.name) {
+                    *channel = old.clone();
+                }
+            }
+            status.device.channels = shown;
+            status.channels = channels;
             status.session += 1;
             *number = status.session;
         });
@@ -621,7 +651,7 @@ impl Unit {
         }
     }
 
-    fn channels(&self) -> Vec<glint_core::CoolingChannel> {
+    fn channels(&self) -> Vec<CoolingChannel> {
         let status = self.shared.board.get(&self.member.name);
         status.map(|s| s.channels).unwrap_or_default()
     }
@@ -656,7 +686,14 @@ impl Unit {
         let Some(session) = self.session.as_mut().filter(|_| self.cools) else {
             return;
         };
-        let result = session.speeds();
+        let found = session.find_channels();
+        if found == Ok(true) {
+            self.channels_found(now);
+        }
+        let Some(session) = &mut self.session else {
+            return;
+        };
+        let result = found.and_then(|_| session.speeds());
         let ids: Vec<_> = session.channels().iter().map(|c| c.id()).collect();
         let speeds = result.as_deref().unwrap_or_default();
         for pump in self.keeper.observe(speeds) {

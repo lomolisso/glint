@@ -27,10 +27,6 @@ const RETRY_PAUSE: Duration = Duration::from_millis(100);
 const SPEED_ATTEMPTS: usize = 3;
 /// The hub needs this long to find the devices on its LED ports.
 const LED_START: Duration = Duration::from_millis(500);
-/// After power on, also at the end of a sleep, the hub needs a moment to tell empty channels from
-/// used ones.
-const CHANNEL_PAUSE: Duration = Duration::from_millis(250);
-const CHANNEL_ATTEMPTS: usize = 12;
 /// The Core XT leaves software mode after about 30 s of silence, the Core within 60 s.
 const KEEPALIVE: Duration = Duration::from_secs(5);
 
@@ -86,8 +82,11 @@ struct Hub {
     params: Params,
     /// The last request failed, so its reply may still be on the way.
     out_of_step: bool,
-    /// Speed channels with something connected.
+    /// Speed channels with something connected, or that may have.
     channels: Vec<u8>,
+    channel_status: Vec<u8>,
+    /// The hub still looks for its fans.
+    searching: bool,
     sensors: Vec<SensorInfo>,
     leds: usize,
 }
@@ -99,6 +98,8 @@ impl Hub {
             params,
             out_of_step: false,
             channels: Vec::new(),
+            channel_status: Vec::new(),
+            searching: false,
             sensors: Vec::new(),
             leds: 0,
         }
@@ -152,37 +153,13 @@ impl Hub {
         Ok(())
     }
 
-    fn drive_at_full_speed(&mut self, status: &[u8]) -> Result<()> {
-        self.channels = wire::connected(status);
-        let full: Vec<_> = self.channels.iter().map(|id| Duty::full(*id)).collect();
-        self.set_duties(&full)
-    }
-
-    /// Asks again while the status of a channel is unclear. One that turned once stays, whatever
-    /// the hub says later. One that never gets clear counts as connected.
-    fn settle_channels(&mut self, mut status: Vec<u8>) -> Result<()> {
-        let clear = |status: &u8| matches!(*status, wire::TURNING | wire::EMPTY);
-        tracing::info!("status of the speed channels: {status:02x?}");
-        for _ in 0..CHANNEL_ATTEMPTS {
-            if status.iter().all(clear) {
-                break;
-            }
-            self.io.pause(CHANNEL_PAUSE);
-            let mut next = self.read(wire::CHANNELS, wire::channels)?;
-            for (next, last) in next.iter_mut().zip(&status) {
-                if *last == wire::TURNING {
-                    *next = wire::TURNING;
-                }
-            }
-            if next != status {
-                tracing::info!("status of the speed channels: {next:02x?}");
-            }
-            status = next;
+    fn note_channels(&mut self, status: Vec<u8>) {
+        if status != self.channel_status {
+            tracing::info!("status of the speed channels: {status:02x?}");
         }
-        if wire::connected(&status) != self.channels {
-            self.drive_at_full_speed(&status)?;
-        }
-        Ok(())
+        self.searching = status.contains(&wire::SEARCHING);
+        self.channels = wire::connected(&status);
+        self.channel_status = status;
     }
 
     fn start_led_ports(&mut self) -> Result<()> {
@@ -261,8 +238,10 @@ impl Device for Hub {
     fn init(&mut self) -> Result<Info> {
         let firmware = self.query("firmware", wire::FIRMWARE, wire::firmware)?;
         self.request("software mode", wire::SOFTWARE_MODE, &[])?;
-        let channels = self.read(wire::CHANNELS, wire::channels)?;
-        self.drive_at_full_speed(&channels)?;
+        let status = self.read(wire::CHANNELS, wire::channels)?;
+        self.note_channels(status);
+        let full: Vec<_> = self.channels.iter().map(|id| Duty::full(*id)).collect();
+        self.set_duties(&full)?;
 
         self.start_led_ports()?;
         if self.params.cooler_info {
@@ -280,7 +259,6 @@ impl Device for Hub {
             self.request("restart LED ports", wire::RESTART_LED_PORTS, &[])?;
         }
         self.leds = zones.iter().map(|z| z.leds).sum();
-        self.settle_channels(channels)?;
         Ok(Info {
             firmware: Some(firmware),
             zones,
@@ -363,6 +341,25 @@ impl Cooling for Hub {
         let speeds = (0..=u8::MAX).zip(self.read(wire::SPEEDS, wire::speeds)?);
         let present = speeds.filter(|(channel, _)| self.channels.contains(channel));
         Ok(present.map(|(channel, rpm)| Rpm { channel, rpm }).collect())
+    }
+
+    /// A channel that turned once stays, whatever the hub says later.
+    fn found(&mut self) -> Result<Option<Vec<u8>>> {
+        if !self.searching {
+            return Ok(None);
+        }
+        let mut status = self.read(wire::CHANNELS, wire::channels)?;
+        for (status, last) in status.iter_mut().zip(&self.channel_status) {
+            if *last == wire::TURNING {
+                *status = wire::TURNING;
+            }
+        }
+        let before = std::mem::take(&mut self.channels);
+        self.note_channels(status);
+        let new = self.channels.iter().filter(|id| !before.contains(id));
+        let full: Vec<_> = new.map(|id| Duty::full(*id)).collect();
+        self.set_duties(&full)?;
+        Ok((!self.searching).then(|| self.channels.clone()))
     }
 }
 

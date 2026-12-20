@@ -649,41 +649,43 @@ mod behavior {
     #[test]
     fn unclear_channels_are_driven() {
         let channels = "00 08 00 09 00 06 07 02 01 00 55 01";
-        let fake = Model::xt().with(channels).fake();
-        let (_, info) = started(XT, &fake);
+        let (mut hub, info) = started(XT, &Model::xt().with(channels).fake());
         assert_eq!(info.cooling, [0, 1, 3, 4]);
-        let asked = fake.pauses().iter().filter(|p| **p == CHANNEL_PAUSE).count();
-        assert_eq!(asked, CHANNEL_ATTEMPTS);
+        assert_eq!(hub.found(), Ok(None));
     }
 
-    /// The end of a sleep: nothing is clear at first, then the empty channels are.
+    /// Recorded at the end of a sleep: the Core looked for its fans for more than 3 s.
     #[test]
-    fn empty_channels_are_dropped_once_they_are_clear() {
-        let mut model = Model::core().with("00 08 00 09 00 07 07 07 00 00 00 00 00");
-        model.later = ["00 08 00 09 00 07 07 07 07 07 00 00 01", CORE_CHANNELS].into();
-        let (_, info) = started(CORE, &model.fake());
-        assert_eq!(info.cooling, [0, 1, 2, 3, 4]);
+    fn empty_channels_are_dropped_once_the_hub_knows() {
+        let searching = "00 08 00 09 00 07 07 04 04 04 04 04 04";
+        let mut model = Model::core().with(searching);
+        model.later = [searching, CORE_CHANNELS].into();
+        let (mut hub, info) = started(CORE, &model.fake());
+        assert_eq!(info.cooling, [0, 1, 2, 3, 4, 5, 6]);
+        assert_eq!(hub.found(), Ok(None));
+        assert_eq!(hub.found(), Ok(Some(vec![0, 1, 2, 3, 4])));
+        assert_eq!(hub.found(), Ok(None), "only once");
     }
 
     #[test]
     fn a_channel_that_turned_is_never_dropped() {
-        let mut model = Model::core().with("00 08 00 09 00 07 07 07 07 07 07 01 00");
+        let mut model = Model::core().with("00 08 00 09 00 07 07 07 07 07 07 01 04");
         model.later = ["00 08 00 09 00 07 01 07 07 07 07 01 01"].into();
-        let (_, info) = started(CORE, &model.fake());
-        assert_eq!(info.cooling, [0, 1, 2, 3, 4]);
+        let (mut hub, _) = started(CORE, &model.fake());
+        assert_eq!(hub.found(), Ok(Some(vec![0, 1, 2, 3, 4])));
     }
 
     #[test]
     fn a_channel_found_late_starts_at_full_speed() {
-        let mut model = Model::core().with("00 08 00 09 00 07 00 01 07 07 07 01 01");
+        let mut model = Model::core().with("00 08 00 09 00 07 07 01 04 04 04 04 04");
         model.later = [CORE_CHANNELS].into();
         let fake = model.fake();
-        let (_, info) = started(CORE, &fake);
-        assert_eq!(info.cooling, [0, 1, 2, 3, 4]);
+        let (mut hub, _) = started(CORE, &fake);
+        assert_eq!(hub.found(), Ok(Some(vec![0, 1, 2, 3, 4])));
         let speeds = |p: &&Vec<u8>| p[2..4] == [0x06, 0x01] && p[8] == wire::DUTIES.data_type;
         let sent = written(&fake);
         let last = sent.iter().rfind(speeds).unwrap();
-        assert_eq!(last[10..14], [5, 0, 0, 100]);
+        assert_eq!(last[10..15], [1, 1, 0, 100, 0]);
     }
 
     #[test]

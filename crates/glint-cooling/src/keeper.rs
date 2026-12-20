@@ -71,6 +71,18 @@ impl Keeper {
         }
     }
 
+    /// The device knows its channels better now. What is known of the others stays, and new ones
+    /// run at 100 percent.
+    pub fn set_channels(&mut self, channels: &[CoolingChannel], now: Instant) {
+        let known = std::mem::take(&mut self.channels);
+        self.channels = Self::new(channels, now).channels;
+        for channel in &mut self.channels {
+            if let Some(old) = known.iter().find(|c| c.info == channel.info) {
+                (channel.written, channel.still) = (old.written, old.still);
+            }
+        }
+    }
+
     /// Takes fresh duties from the controller. A channel without one runs at 100 percent.
     pub fn post(&mut self, now: Instant, duties: Vec<Duty>) {
         self.posted = duties;
@@ -356,6 +368,25 @@ mod tests {
             write_works,
             arrives,
         })
+    }
+
+    #[test]
+    fn new_channels_start_at_full_speed_and_known_ones_stay() {
+        let now = Instant::now();
+        let all = test_channels();
+        let mut keeper = Keeper::new(&all[..2], now);
+        for _ in 0..STALL_READINGS {
+            keeper.observe(&[]);
+        }
+        keeper.post(now, duties([60, 40, 40]));
+        keeper.due(now);
+        keeper.written(now);
+        keeper.set_channels(&all[1..], now);
+        assert!(!keeper.stalled(0), "gone");
+        let due: Vec<_> = keeper.due(now).unwrap();
+        assert_eq!(due, duties([60, 40, 40])[2..], "only the new one");
+        keeper.set_channels(&all[..2], now);
+        assert!(keeper.due(now).unwrap().iter().all(|d| d.channel() == 0));
     }
 
     proptest! {

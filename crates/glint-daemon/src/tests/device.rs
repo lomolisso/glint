@@ -96,6 +96,33 @@ fn a_stalled_pump_is_held_at_full_speed_and_reported() {
     assert_eq!(stalled(&bench), [false, false]);
 }
 
+/// As after a sleep, when a hub does not know yet that a channel is empty.
+#[test]
+fn an_empty_channel_goes_once_the_device_knows() {
+    let (rig, mut bench) = hub();
+    rig.hardware("toy-hub").rpm = [0, 0];
+    run(&mut bench, 7);
+    assert!(bench.status("toy-hub").channels[0].stalled);
+    let session = bench.shared.board.get("toy-hub").unwrap().session;
+    rig.hardware("toy-hub").found = true;
+    run(&mut bench, 1);
+    let status = bench.status("toy-hub");
+    assert_eq!(status.channels.len(), 1);
+    assert_eq!(status.state, State::Running);
+    assert!(status.channels[0].stalled, "the pump keeps its alarm");
+    let status = bench.shared.board.get("toy-hub").unwrap();
+    assert_eq!(status.session, session + 1, "for a new controller");
+
+    rig.hardware("toy-hub").rpm = [200, 0];
+    run(&mut bench, 2);
+    assert_eq!(duties(&rig)[0], 60);
+    let channels = bench.status("toy-hub").channels;
+    assert_eq!(
+        (channels[0].percent, channels[0].stalled),
+        (Some(60), false)
+    );
+}
+
 #[test]
 fn six_failed_writes_give_the_device_back() {
     let (rig, mut bench) = hub();

@@ -142,6 +142,8 @@ fn records<const N: usize>(endpoint: Endpoint, reply: &[u8]) -> Option<&[[u8; N]
 
 /// Status of a speed channel whose speed the hub can read.
 pub const TURNING: u8 = 0x07;
+/// Status of a speed channel after power on, also at the end of a sleep, until the hub knows more.
+pub const SEARCHING: u8 = 0x04;
 /// Status of a speed channel with nothing connected. No other status says that.
 pub const EMPTY: u8 = 0x01;
 
