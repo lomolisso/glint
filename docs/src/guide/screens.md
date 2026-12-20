@@ -140,7 +140,7 @@ no way is known to read a picture back from the panel.
 - A look with a `[[panels]]` entry for this panel takes over again after the writing.
 
 > [!WARNING]
-> The driver was not tested on a card yet, so the panel needs `enabled = true` in the
+> The driver was tested on one card only, so the panel needs `enabled = true` in the
 > [configuration](devices.md). After the first failure glint leaves the card alone until the daemon
 > starts again.
 

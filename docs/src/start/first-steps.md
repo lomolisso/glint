@@ -68,6 +68,18 @@ $ sudo glint reload
 
 A file with a mistake changes nothing. [Cooling](../guide/cooling.md) explains curves and limits.
 
+## Keep your setup in a repository
+
+Two kinds of files make up a setup, and both work well in a dotfiles repository:
+
+| File | Holds | Share it between computers? |
+|---|---|---|
+| `/etc/glint/config.toml` | Devices, what each port drives, fan and pump curves | No. Run `sudo glint setup` on each one |
+| [Look files](../reference/cli.md#look-files) | Lights and screens | Only with the same devices |
+
+On a fresh system, install glint, copy the configuration back, start `glintd` and apply a look. The
+daemon shows the last look again after every restart.
+
 ## Give control back
 
 `sudo glint suspend` returns all devices to their own control until `sudo glint resume`. To stop using glint:
