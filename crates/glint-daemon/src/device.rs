@@ -43,8 +43,8 @@ fn frame_gap(protocol: &str) -> Duration {
         "corsair-ddr5" => 15,
         // The driver pauses for 52 ms per frame.
         "msi-mystic-185" => 18,
-        // The driver pauses for 94 ms when every area changes.
-        "gigabyte-gpu" => 10,
+        // A full frame takes about 20 packets, and the driver of the card keeps a core busy for each.
+        "gigabyte-gpu" => 5,
         _ => 30,
     };
     Duration::from_secs(1) / per_second

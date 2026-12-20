@@ -3,13 +3,14 @@ use proptest::prelude::*;
 
 use super::*;
 
-const EFFECTS: [&str; 29] = [
+const EFFECTS: [&str; 30] = [
     "off",
     "static",
     "colorpulse",
     "colorshift",
     "colorwarp",
     "gradient",
+    "flow",
     "cpu-temperature",
     "gpu-temperature",
     "liquid-temperature",
@@ -259,6 +260,20 @@ fn a_gradient_between_equal_colors_stands_still() {
 }
 
 #[test]
+fn flow_moves_the_gradient_towards_the_last_led() {
+    let stop = |at, color| Stop { at, color };
+    let config = EffectConfig {
+        stops: vec![stop(0.0, RED), stop(0.5, BLUE)],
+        speed: Some(4.0),
+        ..config("flow")
+    };
+    let half = Rgb::new(127, 0, 127);
+    assert_eq!(render(&config, 0, None, 4), [RED, half, BLUE, half]);
+    assert_eq!(render(&config, 1000, None, 4), [half, RED, half, BLUE]);
+    assert_eq!(render(&config, 4000, None, 4), [RED, half, BLUE, half]);
+}
+
+#[test]
 fn brightness_zero_is_dark() {
     for effect in EFFECTS {
         let dark = EffectConfig {
@@ -375,6 +390,15 @@ proptest! {
         for (i, &led) in leds.iter().enumerate() {
             let color = mix(ORANGE, BLUE, i as f64 / count as f64, 1.0);
             prop_assert!(led == Rgb::BLACK || led == color);
+        }
+    }
+
+    /// Between bright colors no LED goes dark, at any time.
+    #[test]
+    fn flow_keeps_every_led_lit(millis in 0u64..100_000, speed in 0.1..60.0, count in 1usize..300) {
+        let config = EffectConfig { speed: Some(speed), ..config("flow") };
+        for led in render(&config, millis, None, count) {
+            prop_assert!(u16::from(led.r) + u16::from(led.g) + u16::from(led.b) >= 253, "{led:?}");
         }
     }
 

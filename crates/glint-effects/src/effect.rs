@@ -1,6 +1,6 @@
 //! Effects over a run of LEDs.
 //!
-//! Formulas ported from OpenLinkHub (GPL-3.0-or-later), `src/rgb`.
+//! Formulas ported from OpenLinkHub (GPL-3.0-or-later), `src/rgb`, except `flow`.
 
 use std::f64::consts::PI;
 use std::time::Duration;
@@ -29,11 +29,11 @@ pub struct EffectConfig {
     /// if both are equal.
     #[serde(default)]
     pub colors: Vec<Rgb>,
-    /// Colors of `gradient` and of the temperature effects.
+    /// Colors of `gradient`, `flow` and the temperature effects.
     #[serde(default)]
     pub stops: Vec<Stop>,
     /// Seconds per cycle in most effects, so larger is slower. Limited to 0.1 to 10, for
-    /// `gradient` only to at least 0.1.
+    /// `gradient` and `flow` only to at least 0.1.
     pub speed: Option<f64>,
     /// 0 to 100.
     pub brightness: Option<u8>,
@@ -54,6 +54,8 @@ enum Kind {
     ColorShift,
     ColorWarp,
     Gradient,
+    /// The gradient laid along the LEDs, moving towards the last one.
+    Flow,
     Temperature,
     /// `twist` is the number of rainbows on the LEDs.
     Rainbow {
@@ -112,6 +114,7 @@ fn defaults(effect: &str) -> Option<Defaults> {
             &[],
             &[(0.0, RED), (0.33, GREEN), (0.66, BLUE), (1.0, YELLOW)],
         ),
+        "flow" => (Flow, 8.0, &[], &[(0.0, RED), (0.5, BLUE)]),
         "cpu-temperature" => (
             Temperature,
             4.0,
@@ -215,12 +218,12 @@ impl Effect {
                 return Err(invalid("takes no stops".into()));
             }
             let range = match kind {
-                Kind::Gradient => 0.0..=1.0,
+                Kind::Gradient | Kind::Flow => 0.0..=1.0,
                 _ => f64::MIN..=f64::MAX,
             };
             if config.stops.len() < 2 || !config.stops.iter().all(|s| range.contains(&s.at)) {
                 return Err(invalid(
-                    "needs two or more stops, from 0 to 1 in a gradient".into(),
+                    "needs two or more stops, from 0 to 1 in `gradient` and `flow`".into(),
                 ));
             }
             let mut stops = config.stops.clone();
@@ -233,8 +236,8 @@ impl Effect {
             return Err(invalid("speed is not a number".into()));
         }
         let speed = match kind {
-            Kind::Gradient if speed <= 0.0 => 5.0,
-            Kind::Gradient => speed.max(0.1),
+            Kind::Gradient | Kind::Flow if speed <= 0.0 => 5.0,
+            Kind::Gradient | Kind::Flow => speed.max(0.1),
             _ => speed.clamp(0.1, 10.0),
         };
         let brightness = config.brightness.unwrap_or(100);
@@ -287,6 +290,13 @@ impl Effect {
                 leds.fill(scale(lerp_color(from, to, progress), brightness));
             }
             Kind::Gradient => leds.fill(scale(self.gradient(seconds / speed % 1.0), brightness)),
+            Kind::Flow => {
+                let turns = seconds / speed % 1.0;
+                fill(leds, |i| {
+                    let at = (turns + 1.0 - place(i)) % 1.0;
+                    scale(self.gradient(at), brightness)
+                });
+            }
             Kind::Temperature => {
                 let color = self.heat(temperature.map_or(f64::INFINITY, Celsius::get));
                 leds.fill(scale(color, brightness));

@@ -57,21 +57,39 @@ look stays.
 | `colors` | Colors, written as `"#8c1625"` |
 | `speed` | Seconds per cycle in most effects, so larger is slower |
 | `brightness` | 0 to 100 |
-| `stops` | Colors at places from 0 to 1 for `gradient`, at temperatures for the temperature effects |
+| `stops` | Colors at places from 0 to 1 for `gradient` and `flow`, at temperatures for the temperature effects |
 | `sensor` | Device and sensor name for a temperature effect, such as `{ device = "corsair-commander-core", sensor = "coolant" }` |
 
 Without `sensor`, a temperature effect follows the processor, the first NVIDIA card, the hottest
 coolant or the hottest probe, as its name says. If the sensor fails, it shows its hottest color.
 
-The formulas come from OpenLinkHub, so an effect should look the same in both programs:
+The formulas come from OpenLinkHub, so an effect should look the same in both programs. `flow` is the
+exception, it is glint's own:
 
 | Group | Effects |
 |---|---|
 | One color at a time | `static`, `off`, `colorpulse`, `colorshift`, `colorwarp`, `gradient` |
 | Rainbows | `rainbow`, `spiralrainbow`, `pastelrainbow`, `pastelspiralrainbow`, `watercolor` |
-| Moving | `circle`, `circleshift`, `spinner`, `wave`, `marquee`, `rotator`, `sequential`, `rotarystack`, `visor` |
+| Moving | `flow`, `circle`, `circleshift`, `spinner`, `wave`, `marquee`, `rotator`, `sequential`, `rotarystack`, `visor` |
 | Random and layered | `storm`, `flickering`, `nebula`, `arc`, `rain` |
 | Temperature | `cpu-temperature`, `gpu-temperature`, `liquid-temperature`, `probe-temperature` |
+
+`flow` lays the colors of `stops` along the line and moves them towards its last LED. No LED
+goes dark, unlike in most other moving effects. The last color runs into the first one, so for a
+smooth way back, end with the colors in reverse:
+
+```toml
+[[lights]]
+effect = "flow"
+speed = 8
+stops = [
+    { at = 0.0, color = "#0000ff" },
+    { at = 0.25, color = "#7d00ff" },
+    { at = 0.5, color = "#ff0000" },
+    { at = 0.75, color = "#7d00ff" },
+]
+order = [{ device = "corsair-commander-core", zone = "pump" }]
+```
 
 ## Frames from other programs
 
@@ -81,7 +99,7 @@ look on that device until it disconnects or a look is set. Frames that come too 
 | Device | Frames per second, at most |
 |---|---|
 | Corsair hubs | 30 |
-| Gigabyte graphics card | 10, only the parts that change |
+| Gigabyte graphics card | 5, only the parts that change |
 | MSI motherboard | 18 |
 | Corsair memory | 15 |
 
