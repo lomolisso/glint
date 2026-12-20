@@ -1,5 +1,6 @@
 //! Values that effects and gauges follow.
 
+#[cfg(unix)]
 use std::fs;
 use std::time::Instant;
 
@@ -77,10 +78,17 @@ pub struct CpuLoad {
 }
 
 impl CpuLoad {
+    #[cfg(unix)]
     pub fn read(&mut self) -> Option<f64> {
         self.update(&fs::read_to_string("/proc/stat").ok()?)
     }
 
+    #[cfg(windows)]
+    pub fn read(&mut self) -> Option<f64> {
+        self.step(crate::windows::cpu_times()?)
+    }
+
+    #[cfg(any(unix, test))]
     fn update(&mut self, stat: &str) -> Option<f64> {
         let times = stat.lines().next()?.strip_prefix("cpu ")?;
         let times = times.split_whitespace().map(str::parse);
@@ -89,6 +97,10 @@ impl CpuLoad {
         let all: u64 = times.iter().sum();
         // Idle, and waiting for a disk.
         let busy = all - times.get(3)? - times.get(4)?;
+        self.step((busy, all))
+    }
+
+    fn step(&mut self, (busy, all): (u64, u64)) -> Option<f64> {
         let (old_busy, old_all) = self.last.replace((busy, all))?;
         let passed = all.checked_sub(old_all).filter(|t| *t > 0)?;
         Some(busy.saturating_sub(old_busy) as f64 * 100.0 / passed as f64)

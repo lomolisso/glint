@@ -1,6 +1,8 @@
 //! Access to the buses. Drivers see only these traits.
 
+#[cfg(unix)]
 pub mod hidraw;
+#[cfg(unix)]
 pub mod i2cdev;
 pub mod record;
 
@@ -96,11 +98,36 @@ pub fn open(found: &Found, address: Option<I2cAddress>) -> Result<Io> {
         return Err(TransportError::Denied);
     }
     match (found, address) {
-        (Found::Hid { node, .. }, None) => hidraw::open(node).map(Io::Hid),
+        (Found::Hid { node, .. }, None) => open_hid(node).map(Io::Hid),
         (Found::GpuI2c { node, .. } | Found::Memory { node, .. }, Some(address)) => {
-            i2cdev::open(node, address).map(Io::I2c)
+            open_i2c(node, address).map(Io::I2c)
         }
         _ => Err(TransportError::Denied),
+    }
+}
+
+#[cfg(unix)]
+fn open_hid(node: &std::path::Path) -> Result<Box<dyn HidIo>> {
+    hidraw::open(node)
+}
+
+#[cfg(unix)]
+fn open_i2c(node: &std::path::Path, address: I2cAddress) -> Result<Box<dyn I2cIo>> {
+    i2cdev::open(node, address)
+}
+
+#[cfg(windows)]
+fn open_hid(node: &std::path::Path) -> Result<Box<dyn HidIo>> {
+    crate::windows::hid::open(node)
+}
+
+/// Graphics card adapters go through NVAPI, the memory bus through PawnIO. Discovery names the
+/// node after the way to reach it.
+#[cfg(windows)]
+fn open_i2c(node: &std::path::Path, address: I2cAddress) -> Result<Box<dyn I2cIo>> {
+    match address.bus() {
+        I2cBus::Gpu => crate::windows::nvapi::open(node, address),
+        I2cBus::Smbus => crate::windows::pawnio::open_smbus(node, address),
     }
 }
 

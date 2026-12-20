@@ -5,6 +5,7 @@
 # Get started
 
 - [Installation](start/installation.md)
+- [Windows](start/windows.md)
 - [First steps](start/first-steps.md)
 - [Supported hardware](hardware.md)
 

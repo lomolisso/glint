@@ -22,16 +22,23 @@ glint-cooling.workspace = true
 glint-core.workspace = true
 glint-drivers.workspace = true
 glint-effects.workspace = true
-nix.workspace = true
 nvml-wrapper.workspace = true
-sd-notify.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-signal-hook.workspace = true
 thiserror.workspace = true
 toml.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+nix.workspace = true
+sd-notify.workspace = true
+signal-hook.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+uds_windows.workspace = true
+windows-service.workspace = true
+windows-sys.workspace = true
 
 [dev-dependencies]
 glint-core = { workspace = true, features = ["testing"] }

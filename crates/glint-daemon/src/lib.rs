@@ -31,20 +31,33 @@ pub mod server;
 pub mod shared;
 mod threads;
 mod values;
+#[cfg(windows)]
+pub mod windows;
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests;
 
+#[cfg(windows)]
+pub use windows::{release, run};
+
+#[cfg(unix)]
 use std::io::IsTerminal;
 use std::sync::{Mutex, MutexGuard};
 
+#[cfg(unix)]
 use anyhow::{Context, Result};
+#[cfg(unix)]
 use sd_notify::NotifyState;
+#[cfg(unix)]
 use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
+#[cfg(unix)]
 use signal_hook::iterator::Signals;
+#[cfg(unix)]
 use tracing_subscriber::EnvFilter;
 
+#[cfg(unix)]
 use daemon::Daemon;
+#[cfg(unix)]
 use shared::{Event, System};
 
 /// Locks even after a panic in another thread. No value here is left half changed.
@@ -53,6 +66,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 /// Logs to stderr, filtered by `GLINT_LOG`.
+#[cfg(unix)]
 fn start_log() {
     let filter = EnvFilter::try_from_env("GLINT_LOG").unwrap_or_else(|_| EnvFilter::new("info"));
     let log = tracing_subscriber::fmt()
@@ -65,6 +79,7 @@ fn start_log() {
     let _ = log.try_init();
 }
 
+#[cfg(unix)]
 fn notify(state: NotifyState<'_>) {
     if let Err(error) = sd_notify::notify(&[state]) {
         tracing::warn!("service manager: {error}");
@@ -72,6 +87,7 @@ fn notify(state: NotifyState<'_>) {
 }
 
 /// Runs until a signal arrives, then releases every device.
+#[cfg(unix)]
 pub fn run() -> Result<()> {
     start_log();
     if nix::unistd::geteuid().is_root() {
@@ -93,6 +109,7 @@ pub fn run() -> Result<()> {
 }
 
 /// Releases devices that a crashed daemon left behind, from their markers.
+#[cfg(unix)]
 pub fn release() -> Result<()> {
     start_log();
     release::release(&System::real()?)

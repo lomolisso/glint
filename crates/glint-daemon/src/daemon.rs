@@ -220,7 +220,10 @@ impl Daemon {
         }
         self.devices.retain(|w| !w.thread.is_finished());
         // Wakes the server, so that it ends too.
+        #[cfg(unix)]
         let _ = std::os::unix::net::UnixStream::connect(&self.socket);
+        #[cfg(windows)]
+        crate::windows::wake(&self.socket);
         let _ = std::fs::remove_file(&self.socket);
         if self.devices.is_empty() {
             return Ok(());

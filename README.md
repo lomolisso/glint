@@ -1,6 +1,6 @@
 # glint
 
-Control the lights, fans, pumps and screens in your PC from Linux, without vendor software.
+Control the lights, fans, pumps and screens in your PC from Linux or Windows, without vendor software.
 
 glint aims to be one small, safe tool for every brand:
 
@@ -13,6 +13,8 @@ glint aims to be one small, safe tool for every brand:
 hubs, cooler screen and memory and the AORUS RTX 4090 MASTER work on real hardware, the MSI
 board is only tested with a simulated device. The [documentation](docs/src/index.md) starts with
 how to build it, and the [architecture](docs/src/architecture.md) explains how it fits together.
+On Windows, glint reaches the same devices through the HID driver of Windows, NVAPI and
+[PawnIO](https://pawnio.eu), see [Windows](docs/src/start/windows.md).
 
 ## Adding your hardware
 
@@ -35,6 +37,8 @@ glint stands on the work of these projects:
   for GPU, motherboard and memory lighting protocols.
 - [liquidctl](https://github.com/liquidctl/liquidctl) (GPL-3.0-or-later): cooling
   protocols and safety practice.
+- [PawnIO](https://github.com/namazso/PawnIO.Modules) (LGPL-2.1 for its modules): the
+  signed way to the memory SMBus and processor sensors on Windows.
 
 ### Why not contribute to OpenLinkHub instead?
 

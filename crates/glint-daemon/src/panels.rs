@@ -118,11 +118,18 @@ fn encode(clip: &Clip, encode: Encode) -> Result<Upload, String> {
 }
 
 /// The PCI address of the graphics card behind an I2C node, such as `0000:01:00.0`.
+#[cfg(unix)]
 pub fn card(sys: &Path, found: &Found) -> Option<String> {
     let bus = found.node().file_name()?;
     let adapter = sys.join("class/i2c-dev").join(bus).join("device");
     let adapter = adapter.canonicalize().ok()?;
     Some(adapter.parent()?.file_name()?.to_str()?.into())
+}
+
+/// The PCI address of the graphics card behind an NVAPI node, which names it.
+#[cfg(windows)]
+pub fn card(_: &Path, found: &Found) -> Option<String> {
+    glint_core::windows::nvapi::parse_node(found.node()).map(|(card, _)| card)
 }
 
 /// Reads NVIDIA cards by PCI address.

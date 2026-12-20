@@ -1,0 +1,351 @@
+//! What the daemon does differently on Windows: it runs as a service, logs to a file, listens on
+//! an AF_UNIX socket that file permissions do not guard, and reads pictures as the client.
+#![allow(unsafe_code)]
+
+use std::ffi::OsString;
+use std::fs::{self, File};
+use std::io;
+use std::os::windows::io::AsRawSocket;
+use std::path::{Component, Path, Prefix};
+use std::sync::mpsc::Sender;
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
+
+use anyhow::{Context, Result};
+use glint_core::windows::{program_data, security, system};
+use tracing_subscriber::EnvFilter;
+pub use uds_windows::{UnixListener, UnixStream};
+use windows_service::service::{
+    PowerEventParam, ServiceControl, ServiceControlAccept, ServiceExitCode, ServiceState,
+    ServiceStatus, ServiceType,
+};
+use windows_service::service_control_handler::{self, ServiceControlHandlerResult};
+use windows_service::{define_windows_service, service_dispatcher};
+use windows_sys::Win32::System::Console::{
+    CTRL_BREAK_EVENT, CTRL_C_EVENT, CTRL_CLOSE_EVENT, SetConsoleCtrlHandler,
+};
+
+use crate::daemon::Daemon;
+use crate::mailbox::Mode;
+use crate::shared::{Event, Shared, System};
+
+/// The name of the service, as the installer registers it.
+pub const SERVICE: &str = "glintd";
+/// A log larger than this is moved aside when the daemon starts.
+const MAX_LOG: u64 = 4 << 20;
+/// Windows started the program, but not as a service.
+const NOT_A_SERVICE: i32 = 1063;
+
+/// `C:\ProgramData\glint`.
+pub fn base() -> std::path::PathBuf {
+    program_data().join("glint")
+}
+
+/// Programs that drive the same devices, by the name of their file, in lower case.
+const OTHER_TOOLS: [&str; 5] = [
+    "icue.exe",
+    "openrgb.exe",
+    "signalrgb.exe",
+    "fancontrol.exe",
+    "openlinkhub.exe",
+];
+
+/// The name of another running tool for the same devices.
+pub fn other_tool() -> Option<String> {
+    let processes = system::processes();
+    processes
+        .into_iter()
+        .find(|name| OTHER_TOOLS.contains(&name.to_lowercase().as_str()))
+}
+
+/// Busy and whole processor time since the start of the computer.
+pub fn cpu_times() -> Option<(u64, u64)> {
+    system::cpu_times()
+}
+
+/// The user behind a connection. Pictures are read with their rights.
+#[derive(Debug, Clone, Copy)]
+pub struct User(pub security::Peer);
+
+impl User {
+    #[cfg(test)]
+    pub fn me() -> Self {
+        Self(
+            security::Peer::of_process(std::process::id()).unwrap_or(security::Peer {
+                pid: std::process::id(),
+                user: 1,
+                owner: true,
+                allowed: true,
+            }),
+        )
+    }
+
+    /// An administrator, SYSTEM, a member of the group `glint`, or who runs the daemon.
+    pub fn allowed(self) -> bool {
+        self.0.allowed
+    }
+
+    /// Reads a picture with the rights of the user, not with those of the daemon.
+    pub fn read_picture(self, path: &Path) -> Result<Vec<u8>, String> {
+        let path = path.to_path_buf();
+        self.0.run_as(move || read_picture(&path))?
+    }
+}
+
+/// Only plain files on a drive: no device paths such as `\\.\PhysicalDrive0`, and no shares,
+/// which would send the user's credentials elsewhere.
+fn read_picture(path: &Path) -> Result<Vec<u8>, String> {
+    use std::io::Read;
+    let on_drive = matches!(
+        path.components().next(),
+        Some(Component::Prefix(prefix)) if matches!(prefix.kind(), Prefix::Disk(_))
+    );
+    if !path.is_absolute() || !on_drive {
+        return Err("the path must be absolute and on a drive, such as C:\\".into());
+    }
+    let file = File::open(path).map_err(|e| e.to_string())?;
+    let info = file.metadata().map_err(|e| e.to_string())?;
+    if !info.is_file() {
+        return Err("not a regular file".into());
+    }
+    let mut picture = Vec::new();
+    file.take(crate::look::MAX_PICTURE + 1)
+        .read_to_end(&mut picture)
+        .map_err(|e| e.to_string())?;
+    if picture.len() as u64 > crate::look::MAX_PICTURE {
+        return Err(format!(
+            "larger than {} MiB",
+            crate::look::MAX_PICTURE >> 20
+        ));
+    }
+    Ok(picture)
+}
+
+/// Creates the socket. Anyone may connect: the daemon itself turns away who is not allowed, with
+/// an answer that says why.
+pub fn listen(path: &Path) -> io::Result<UnixListener> {
+    if let Some(folder) = path.parent() {
+        fs::create_dir_all(folder)?;
+    }
+    match fs::remove_file(path) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+        _ => {}
+    }
+    let listener = UnixListener::bind(path)?;
+    security::open_socket(path)?;
+    Ok(listener)
+}
+
+/// Who is on the other end. Owners get the user number 0, as root on Linux, so that the limits
+/// for clients leave them out.
+pub fn identify(stream: &UnixStream) -> io::Result<(u32, User)> {
+    let pid = security::peer_pid(stream.as_raw_socket())?;
+    let peer = security::Peer::of_process(pid)?;
+    let number = if peer.owner { 0 } else { peer.user.max(1) };
+    Ok((number, User(peer)))
+}
+
+/// Wakes the server, so that it sees that the daemon stops.
+pub fn wake(socket: &Path) {
+    let _ = UnixStream::connect(socket);
+}
+
+/// Logs to `glintd.log`, or to stderr in a console, filtered by `GLINT_LOG`.
+fn start_log(console: bool) {
+    let filter = EnvFilter::try_from_env("GLINT_LOG").unwrap_or_else(|_| EnvFilter::new("info"));
+    let log = tracing_subscriber::fmt()
+        .with_env_filter(filter)
+        .with_target(false);
+    if console {
+        let _ = log.with_writer(io::stderr).without_time().try_init();
+        return;
+    }
+    let path = base().join("glintd.log");
+    if fs::metadata(&path).is_ok_and(|m| m.len() > MAX_LOG) {
+        let _ = fs::rename(&path, path.with_extension("log.old"));
+    }
+    match File::options().create(true).append(true).open(&path) {
+        Ok(file) => {
+            let _ = log
+                .with_writer(Mutex::new(file))
+                .with_ansi(false)
+                .try_init();
+        }
+        Err(_) => {
+            let _ = log.with_writer(io::stderr).try_init();
+        }
+    }
+}
+
+/// Runs as the service `glintd`, or in a console until Ctrl+C.
+pub fn run() -> Result<()> {
+    match service_dispatcher::start(SERVICE, ffi_service_main) {
+        Ok(()) => Ok(()),
+        Err(windows_service::Error::Winapi(e)) if e.raw_os_error() == Some(NOT_A_SERVICE) => {
+            start_log(true);
+            console()
+        }
+        Err(e) => Err(e).context("service"),
+    }
+}
+
+/// Releases devices that a crashed daemon left behind, from their markers.
+pub fn release() -> Result<()> {
+    start_log(true);
+    crate::release::release(&System::real()?)
+}
+
+/// Where Ctrl+C goes.
+static CONSOLE: OnceLock<Sender<Event>> = OnceLock::new();
+
+unsafe extern "system" fn on_console(event: u32) -> i32 {
+    if matches!(event, CTRL_C_EVENT | CTRL_BREAK_EVENT | CTRL_CLOSE_EVENT) {
+        if let Some(events) = CONSOLE.get() {
+            let _ = events.send(Event::Stop);
+        }
+        // Handled: the process waits for the release.
+        return 1;
+    }
+    0
+}
+
+fn console() -> Result<()> {
+    let daemon = start()?;
+    let _ = CONSOLE.set(daemon.events());
+    // SAFETY: a function that lives as long as the process.
+    if unsafe { SetConsoleCtrlHandler(Some(on_console), 1) } == 0 {
+        tracing::warn!(
+            "Ctrl+C does not release the devices: {}",
+            io::Error::last_os_error()
+        );
+    }
+    tracing::info!("running, Ctrl+C releases all devices and ends");
+    daemon.supervise(|| {})
+}
+
+/// Releases what a crashed daemon left behind, because Windows runs nothing after a service ends,
+/// then starts.
+fn start() -> Result<Daemon> {
+    if let Err(error) = crate::release::release(&System::real()?) {
+        tracing::warn!("{error:#}");
+    }
+    Daemon::start(System::real()?)
+}
+
+define_windows_service!(ffi_service_main, service_main);
+
+fn service_main(_: Vec<OsString>) {
+    start_log(false);
+    if let Err(error) = service() {
+        tracing::error!("{error:#}");
+    }
+}
+
+/// Changes hands like `glint suspend` and `glint resume` do before and after a sleep on Linux.
+fn power(shared: &Shared, event: PowerEventParam) {
+    let mode = match event {
+        PowerEventParam::Suspend => Mode::Released,
+        PowerEventParam::ResumeAutomatic | PowerEventParam::ResumeSuspend => Mode::Run,
+        _ => return,
+    };
+    if let Err(error) = shared.change_mode(mode) {
+        tracing::warn!("{error}");
+    }
+}
+
+fn status(state: ServiceState, code: u32) -> ServiceStatus {
+    let controls = match state {
+        ServiceState::Running => {
+            ServiceControlAccept::STOP
+                | ServiceControlAccept::SHUTDOWN
+                | ServiceControlAccept::POWER_EVENT
+        }
+        _ => ServiceControlAccept::empty(),
+    };
+    ServiceStatus {
+        service_type: ServiceType::OWN_PROCESS,
+        current_state: state,
+        controls_accepted: controls,
+        exit_code: ServiceExitCode::Win32(code),
+        checkpoint: 0,
+        wait_hint: Duration::from_secs(20),
+        process_id: None,
+    }
+}
+
+fn service() -> Result<()> {
+    let events: Arc<Mutex<Option<Sender<Event>>>> = Arc::default();
+    let shared: Arc<OnceLock<Arc<Shared>>> = Arc::default();
+    let (to_stop, to_change) = (events.clone(), shared.clone());
+    let handler = move |control| match control {
+        ServiceControl::Stop | ServiceControl::Shutdown => {
+            if let Some(events) = &*crate::lock(&to_stop) {
+                let _ = events.send(Event::Stop);
+            }
+            ServiceControlHandlerResult::NoError
+        }
+        ServiceControl::PowerEvent(event) => {
+            if let Some(shared) = to_change.get() {
+                power(shared, event);
+            }
+            ServiceControlHandlerResult::NoError
+        }
+        ServiceControl::Interrogate => ServiceControlHandlerResult::NoError,
+        _ => ServiceControlHandlerResult::NotImplemented,
+    };
+    let handle = service_control_handler::register(SERVICE, handler).context("service")?;
+    let _ = handle.set_service_status(status(ServiceState::StartPending, 0));
+    let result = start().and_then(|daemon| {
+        *crate::lock(&events) = Some(daemon.events());
+        let _ = shared.set(daemon.shared.clone());
+        let _ = handle.set_service_status(status(ServiceState::Running, 0));
+        tracing::info!("running");
+        daemon.supervise(|| {})
+    });
+    // Any failure: the service manager restarts the service, as systemd does.
+    let code = u32::from(result.is_err());
+    let _ = handle.set_service_status(status(ServiceState::Stopped, code));
+    result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pictures_come_from_drives_only() {
+        for path in [
+            r"\\.\PhysicalDrive0",
+            r"\\server\share\a.png",
+            r"relative\a.png",
+            r"\\?\C:\a.png",
+        ] {
+            assert!(read_picture(Path::new(path)).is_err(), "{path}");
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let picture = dir.path().join("a.png");
+        fs::write(&picture, b"png").unwrap();
+        assert_eq!(read_picture(&picture).unwrap(), b"png");
+        assert!(read_picture(dir.path()).is_err(), "a folder");
+    }
+
+    #[test]
+    fn pictures_are_read_as_the_client() {
+        let dir = tempfile::tempdir().unwrap();
+        let picture = dir.path().join("a.png");
+        fs::write(&picture, b"png").unwrap();
+        assert_eq!(User::me().read_picture(&picture).unwrap(), b"png");
+    }
+
+    #[test]
+    fn a_client_is_known_by_its_process() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("glint.sock");
+        let listener = listen(&path).unwrap();
+        let _client = UnixStream::connect(&path).unwrap();
+        let (stream, _) = listener.accept().unwrap();
+        let (_, user) = identify(&stream).unwrap();
+        assert_eq!(user.0.pid, std::process::id());
+        assert!(user.allowed(), "who runs the daemon may use it");
+    }
+}
