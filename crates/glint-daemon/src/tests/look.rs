@@ -523,6 +523,35 @@ fn a_picture_is_stored_while_values_wait() {
 }
 
 #[test]
+fn lights_on_the_bus_wait_while_a_picture_is_stored() {
+    let rig = Rig::new(&["toy-panel", "toy-light"]);
+    let (mut bench, _) = started(&rig);
+    fs::write(rig.path("red.png"), RED_DOT).unwrap();
+    let path = rig.path("red.png");
+    let store = panels::store(
+        &bench.shared,
+        User::me(),
+        "toy-panel",
+        path.to_str().unwrap(),
+    );
+    store.unwrap();
+    bench.settle();
+    assert_eq!(bench.status("toy-panel").storing, Some(50));
+
+    let leds = rig.hardware("toy-light").leds.len();
+    let frame = vec![Rgb::new(9, 9, 9); bench.status("toy-light").zones[0].leds as usize];
+    bench.mailbox.post_frame("toy-light", frame.clone());
+    bench.settle();
+    assert_eq!(rig.hardware("toy-light").leds.len(), leds);
+
+    bench.pass(Duration::from_secs(2));
+    assert_eq!(bench.status("toy-panel").storing, None);
+    bench.mailbox.post_frame("toy-light", frame);
+    bench.settle();
+    assert_ne!(rig.hardware("toy-light").leds.len(), leds);
+}
+
+#[test]
 fn a_picture_that_fails_is_reported() {
     let rig = Rig::new(&["toy-panel"]);
     let (mut bench, _) = started(&rig);

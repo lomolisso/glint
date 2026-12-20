@@ -181,6 +181,12 @@ impl Worker {
                 unit.store(now, upload);
             }
         }
+        // Lights on the same bus would make the long transfer even longer. The next frame comes soon.
+        if self.units.iter().any(|unit| unit.upload_at.is_some()) {
+            for unit in &mut self.units {
+                unit.frame = None;
+            }
+        }
     }
 }
 
