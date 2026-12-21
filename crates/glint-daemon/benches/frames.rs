@@ -31,6 +31,13 @@ fn main() {
     let layer = Layer::new(&[gauge], SIDE, SIDE);
     let at = |i: u32| Duration::from_millis(33) * i;
 
+    time("black frame", |_| {
+        black_box(Frame::solid(SIDE, SIDE, Rgb::BLACK));
+    });
+    let picture = Frame::solid(SIDE, SIDE, Rgb::new(9, 8, 7));
+    time("picture copy", |_| {
+        black_box(black_box(&picture).clone());
+    });
     time("orbit draw", |i| {
         let mut frame = Frame::solid(SIDE, SIDE, Rgb::BLACK);
         orbit.draw(at(i), round, &mut frame);
