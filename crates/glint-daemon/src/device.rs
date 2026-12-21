@@ -37,7 +37,7 @@ const LIGHT_ATTEMPTS: u32 = 3;
 const LIGHT_RETRY: Duration = Duration::from_secs(1);
 
 /// Shortest time between two frames.
-fn frame_gap(protocol: &str) -> Duration {
+pub fn frame_gap(protocol: &str) -> Duration {
     let per_second = match protocol {
         // One module takes two blocks on a slow bus that all modules share.
         "corsair-ddr5" => 15,

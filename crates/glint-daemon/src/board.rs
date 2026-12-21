@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use glint_client::types::{self, State};
 use glint_core::bus::Found;
@@ -49,6 +49,8 @@ pub struct Status {
     pub channels: Vec<CoolingChannel>,
     pub readings: Vec<SensorReading>,
     pub panel: Option<PanelInfo>,
+    /// Shortest time between two frames of lights that the device takes.
+    pub frame_gap: Duration,
     /// `None` for a device that no thread owns.
     pub mailbox: Option<Arc<Mailbox>>,
 }
@@ -96,6 +98,9 @@ impl Status {
             channels: Vec::new(),
             readings: Vec::new(),
             panel: None,
+            frame_gap: entry.map_or(Duration::ZERO, |e| {
+                crate::device::frame_gap(&e.info.protocol)
+            }),
             mailbox,
         }
     }

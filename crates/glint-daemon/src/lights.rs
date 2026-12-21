@@ -36,6 +36,14 @@ struct LitLamp {
     leds: Vec<Rgb>,
 }
 
+/// The last frame passed to a device.
+struct Posted {
+    at: Instant,
+    frame: Vec<Rgb>,
+    /// When a device that takes fewer frames than are painted is ready for the next one.
+    due: Instant,
+}
+
 struct Projector {
     projection: Projection,
     /// The gauges as drawn for a size of the screen.
@@ -56,7 +64,7 @@ pub struct Lights {
     projectors: Vec<Projector>,
     /// The running devices.
     devices: BTreeMap<String, Status>,
-    posted: BTreeMap<String, (Instant, Vec<Rgb>)>,
+    posted: BTreeMap<String, Posted>,
     cpu_load: CpuLoad,
     values_at: Option<Instant>,
 }
@@ -263,19 +271,49 @@ impl Lights {
         frames
     }
 
-    /// Passes a frame on if it is new, or was not sent for a while.
+    /// Passes a frame on if it is new, or was not sent for a while. A device that takes fewer
+    /// frames than are painted gets one on the paint closest to when it is ready, so that its
+    /// thread does not wake for frames that it would only replace.
     fn post(&mut self, now: Instant, device: String, frame: Vec<Rgb>) {
-        let status = self.devices.get(&device);
-        let Some(mailbox) = status.and_then(|s| s.mailbox.as_ref()) else {
+        let Some(status) = self.devices.get(&device) else {
             return;
         };
-        let unchanged = self.posted.get(&device).is_some_and(|(at, posted)| {
-            *posted == frame && now.saturating_duration_since(*at) < REFRESH
-        });
-        if !unchanged && !frame.is_empty() {
-            mailbox.post_frame(&device, frame.clone());
-            self.posted.insert(device, (now, frame));
+        let Some(mailbox) = &status.mailbox else {
+            return;
+        };
+        let last = self.posted.get(&device);
+        let Some(due) = pace(now, status.frame_gap, last.map(|p| p.due)) else {
+            return;
+        };
+        let unchanged =
+            last.is_some_and(|p| p.frame == frame && now.saturating_duration_since(p.at) < REFRESH);
+        if unchanged || frame.is_empty() {
+            return;
         }
+        mailbox.post_frame(&device, frame.clone());
+        self.posted.insert(
+            device,
+            Posted {
+                at: now,
+                frame,
+                due,
+            },
+        );
+    }
+}
+
+/// When a device that takes a frame every `gap` is ready for the one after a frame posted `now`, or
+/// `None` if it is not ready for one now. Paints are [`FRAME`] apart, so the closest one counts. On
+/// time, the next frame keeps the rhythm of the device; late, it counts from now. A device about as
+/// fast as the paints gets every one, as before.
+fn pace(now: Instant, gap: Duration, due: Option<Instant>) -> Option<Instant> {
+    if gap < FRAME * 3 / 2 {
+        return Some(now);
+    }
+    match due {
+        Some(due) if now + FRAME / 2 < due => None,
+        Some(due) if now <= due + FRAME / 2 => Some(due + gap),
+        _ => Some(now + gap),
     }
 }
 
@@ -328,5 +366,37 @@ impl Projector {
             self.next = now + left;
         }
         Some(self.next)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Frames posted in 10 s of paints to a device that takes one every `gap`.
+    fn posts(gap: Duration) -> usize {
+        let start = Instant::now();
+        let (mut due, mut posts) = (None, 0);
+        for i in 0..300 {
+            if let Some(next) = pace(start + FRAME * i, gap, due) {
+                due = Some(next);
+                posts += 1;
+            }
+        }
+        posts
+    }
+
+    #[test]
+    fn devices_get_frames_at_their_own_pace() {
+        let per_second = |n: u32| Duration::from_secs(1) / n;
+        assert_eq!(posts(per_second(30)), 300, "every paint");
+        assert_eq!(posts(Duration::ZERO), 300);
+        assert_eq!(posts(per_second(15)), 149);
+        assert!(
+            (178..=181).contains(&posts(per_second(18))),
+            "{}",
+            posts(per_second(18))
+        );
+        assert_eq!(posts(per_second(5)), 50);
     }
 }
