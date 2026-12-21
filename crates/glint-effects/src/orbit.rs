@@ -120,12 +120,18 @@ impl Orbit {
                 } else {
                     1.0 - place
                 };
-                let tail = tail(place);
-                // Pixels to the head, where the line and its glow end softly.
-                let left = (1.0 - place).max(0.0) * pixels_long;
-                let line = (tail * (left / 1.5).min(1.0)).max(REST);
-                let glow = tail * (left / reach).min(1.0);
-                let light = (spot.line * line).max(spot.glow * glow);
+                // Off the lines `tail` is 0 and only the circle shines, which the full formula below
+                // gives too, without its sine. Most spots are glow and stay dark there.
+                let light = if (0.0..=1.0).contains(&place) {
+                    let tail = tail(place);
+                    // Pixels to the head, where the line and its glow end softly.
+                    let left = (1.0 - place).max(0.0) * pixels_long;
+                    let line = (tail * (left / 1.5).min(1.0)).max(REST);
+                    let glow = tail * (left / reach).min(1.0);
+                    (spot.line * line).max(spot.glow * glow)
+                } else {
+                    spot.line * REST
+                };
                 if light <= 0.0 {
                     continue;
                 }
@@ -210,6 +216,65 @@ mod tests {
         let center = (60 * 120 + 60) * 3;
         assert_eq!(below.rgb[center..center + 3], [1, 2, 3]);
         assert_eq!(below.rgb[..3], [1, 2, 3]);
+    }
+
+    /// The drawing as it was before it skipped work, to prove that the result is the same.
+    fn reference(orbit: &Orbit, time: Duration, round: Duration, frame: &mut Frame) {
+        let turns = time.as_secs_f64() / round.as_secs_f64().max(0.1);
+        let (pixels, _) = frame.rgb.as_chunks_mut::<3>();
+        for (track, spots) in TRACKS.iter().zip(&orbit.tracks) {
+            let moved = (turns * track.rounds).rem_euclid(1.0) as f32 + track.start;
+            let pixels_long = track.length * TAU * track.radius * orbit.side;
+            let reach = track.width * orbit.side * GLOW;
+            // The colors circle too, so a line changes its color on the way.
+            let shift = turns.fract() as f32;
+            for spot in spots {
+                let Some(pixel) = pixels.get_mut(spot.at) else {
+                    continue;
+                };
+                let place = ((spot.turn - moved + 2.0) * track.lines).fract() / track.lines;
+                let place = place / track.length;
+                let place = if track.rounds > 0.0 {
+                    place
+                } else {
+                    1.0 - place
+                };
+                let tail = tail(place);
+                // Pixels to the head, where the line and its glow end softly.
+                let left = (1.0 - place).max(0.0) * pixels_long;
+                let line = (tail * (left / 1.5).min(1.0)).max(REST);
+                let glow = tail * (left / reach).min(1.0);
+                let light = (spot.line * line).max(spot.glow * glow);
+                if light <= 0.0 {
+                    continue;
+                }
+                let at = (spot.turn + shift).fract() * COLORS as f32;
+                let color = orbit.colors[at as usize % COLORS];
+                for (below, color) in pixel.iter_mut().zip([color.r, color.g, color.b]) {
+                    let mixed = f32::from(*below) * (1.0 - light) + f32::from(color) * light;
+                    *below = mixed as u8;
+                }
+            }
+        }
+    }
+
+    /// Every frame of a round on the cooler's screen, over a picture, is the same as before.
+    #[test]
+    fn same_pixels_as_the_reference() {
+        let orbit = Orbit::new(&[RED, BLUE, Rgb::new(0, 200, 90)], 480, 480);
+        let mut below = Frame::solid(480, 480, Rgb::BLACK);
+        let (pixels, _) = below.rgb.as_chunks_mut::<3>();
+        for (i, pixel) in pixels.iter_mut().enumerate() {
+            *pixel = [(i % 251) as u8, (i % 241) as u8, (i % 239) as u8];
+        }
+        let round = Duration::from_secs(9);
+        for millis in (0..9_000).step_by(37) {
+            let time = Duration::from_millis(millis);
+            let (mut fast, mut slow) = (below.clone(), below.clone());
+            orbit.draw(time, round, &mut fast);
+            reference(&orbit, time, round, &mut slow);
+            assert!(fast == slow, "the frame at {millis} ms differs");
+        }
     }
 
     /// No size or time may stop the daemon.
