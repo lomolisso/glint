@@ -33,11 +33,15 @@ pub struct Gauge {
     pub ring: bool,
 }
 
-/// Gauges on a transparent ground: color and opacity of each pixel.
+/// Gauges on a transparent ground.
 pub struct Layer {
     width: u16,
     height: u16,
+    /// Color and opacity of each pixel, while the gauges are drawn. Empty afterwards.
     pixels: Vec<(Rgb, f32)>,
+    /// The pixels that are not transparent, by their place: a number in the middle covers only a
+    /// small part of the screen, and a frame needs only these.
+    lit: Vec<(usize, Rgb, f32)>,
 }
 
 impl Layer {
@@ -48,6 +52,7 @@ impl Layer {
             width,
             height,
             pixels,
+            lit: Vec::new(),
         };
         match gauges {
             [] => {}
@@ -72,18 +77,24 @@ impl Layer {
                 }
             }
         }
+        let pixels = std::mem::take(&mut layer.pixels).into_iter().enumerate();
+        let lit = pixels.filter(|(_, (_, opacity))| *opacity > 0.0);
+        layer.lit = lit
+            .map(|(at, (color, opacity))| (at, color, opacity))
+            .collect();
         layer
     }
 
     /// Draws the gauges onto a picture of the same size.
     pub fn draw(&self, frame: &mut Frame) {
         let (below, _) = frame.rgb.as_chunks_mut::<3>();
-        for (below, (color, opacity)) in below.iter_mut().zip(&self.pixels) {
-            if *opacity > 0.0 {
-                let [r, g, b] = *below;
-                let mixed = mix(Rgb::new(r, g, b), *color, (*opacity).into());
-                *below = [mixed.r, mixed.g, mixed.b];
-            }
+        for &(at, color, opacity) in &self.lit {
+            let Some(below) = below.get_mut(at) else {
+                break;
+            };
+            let [r, g, b] = *below;
+            let mixed = mix(Rgb::new(r, g, b), color, opacity.into());
+            *below = [mixed.r, mixed.g, mixed.b];
         }
     }
 
