@@ -26,6 +26,10 @@ interval = 5
 glint reads PNG, JPEG and GIF files, also animated PNG, scales them to the screen and sends them as JPEG. An
 animation keeps the delays of its file and repeats.
 
+The cap stores nothing, so glint sends it every frame. It keeps the JPEG of a frame that comes back,
+so a repeating animation or a still picture is encoded only once. An orbit changes with every frame
+and is encoded each time: it costs the most processor time of all looks.
+
 A picture may have up to 64 MiB, 4096 pixels per side and 300 frames. The daemon keeps its own copy, so
 the file can be moved or deleted afterwards.
 

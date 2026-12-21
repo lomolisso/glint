@@ -103,6 +103,13 @@ look on that device until it disconnects or a look is set. Frames that come too 
 | MSI motherboard | 18 |
 | Corsair memory | 15 |
 
+A look follows the same limits: each device gets a frame only as often as it takes one.
+
+On the Gigabyte graphics card, an effect from the first group above sends one message per change
+for the whole card. Any other effect sends each area by itself, about 20 messages per frame, until
+the daemon restarts. On Linux each message keeps the processor busy for about 2.5 ms in the
+graphics driver, so one color at a time costs far less there.
+
 ## When glint stops
 
 Hubs and the MSI board return to their own colors. Memory and the graphics card have no known way
