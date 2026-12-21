@@ -4,6 +4,7 @@
 
 #[cfg(test)]
 pub(crate) mod tests;
+mod cache;
 pub mod wire;
 
 use glint_core::data;
@@ -47,6 +48,7 @@ struct Lcd {
     size: u16,
     /// Sent again by every `init`, so they survive a suspend.
     settings: ScreenSettings,
+    jpegs: cache::Cache,
 }
 
 impl Lcd {
@@ -59,6 +61,7 @@ impl Lcd {
                 brightness: 100,
                 rotation: 0,
             },
+            jpegs: cache::Cache::default(),
         })
     }
 
@@ -132,8 +135,16 @@ impl Screen for Lcd {
                 frame.rgb.len()
             )));
         }
-        let jpeg = wire::jpeg(&frame.rgb, self.size)
-            .map_err(|e| DeviceError::Invalid(format!("JPEG: {e}")))?;
+        let key = cache::key(&frame.rgb);
+        let jpeg = match self.jpegs.get(key) {
+            Some(jpeg) => jpeg.to_vec(),
+            None => {
+                let jpeg = wire::jpeg(&frame.rgb, self.size)
+                    .map_err(|e| DeviceError::Invalid(format!("JPEG: {e}")))?;
+                self.jpegs.add(key, &jpeg);
+                jpeg
+            }
+        };
         self.send_jpeg(&jpeg)
     }
 
