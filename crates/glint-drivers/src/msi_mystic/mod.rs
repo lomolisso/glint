@@ -6,7 +6,7 @@
 pub(crate) mod tests;
 pub mod wire;
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use glint_core::data;
 use glint_core::device::{Lighting, Zone};
@@ -97,15 +97,15 @@ impl Params {
 struct Board {
     io: Box<dyn HidIo>,
     params: Params,
-    /// Whether a color report was sent before, so the next one has to wait.
-    sent_colors: bool,
+    /// When the last color report went out. The next one waits if it would follow too soon.
+    colors_at: Option<Instant>,
 }
 
 fn open(io: Box<dyn HidIo>, file: &str) -> Result<Box<dyn Device>, DeviceError> {
     Ok(Box::new(Board {
         io,
         params: data::params(file).map_err(DeviceError::Invalid)?,
-        sent_colors: false,
+        colors_at: None,
     }))
 }
 
@@ -122,10 +122,11 @@ impl Board {
     }
 
     fn send_colors(&mut self, report: &[u8]) -> Result<(), DeviceError> {
-        if self.sent_colors {
+        // A frame later the gap has passed by itself, only reports of one frame need the wait.
+        if self.colors_at.is_some_and(|at| at.elapsed() < COLORS_GAP) {
             self.io.pause(COLORS_GAP);
         }
-        self.sent_colors = true;
+        self.colors_at = Some(Instant::now());
         Ok(self.io.set_feature(report)?)
     }
 }
