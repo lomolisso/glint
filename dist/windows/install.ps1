@@ -123,9 +123,16 @@ if (-not (Get-LocalGroup $Group -ErrorAction SilentlyContinue)) {
 $members = @(Get-LocalGroupMember $Group | ForEach-Object { $_.Name })
 if ($members -notcontains $Member) { Add-LocalGroupMember $Group -Member $Member }
 
+# Sets the rights of a folder, and makes everything in it inherit them. Granting with /T instead
+# would strip files of their inherited rights and leave them to nobody, as the grants are for
+# folders (OI)(CI).
 function Set-Rights([string]$Path, [string[]]$Grants) {
-    & icacls.exe $Path /inheritance:r /grant:r @Grants /T /C /Q | Out-Null
+    & icacls.exe $Path /inheritance:r /grant:r @Grants /C /Q | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "icacls failed for $Path" }
+    if (Get-ChildItem -Force $Path) {
+        & icacls.exe "$Path\*" /reset /T /C /Q | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "icacls failed below $Path" }
+    }
     & icacls.exe $Path /setowner '*S-1-5-32-544' /T /C /Q | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "icacls failed for $Path" }
 }

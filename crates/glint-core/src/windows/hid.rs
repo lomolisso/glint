@@ -16,7 +16,8 @@ use windows_sys::Win32::Devices::HumanInterfaceDevice::{
     HidD_GetAttributes, HidD_GetFeature, HidD_GetPreparsedData, HidD_SetFeature, HidP_GetCaps,
 };
 use windows_sys::Win32::Foundation::{
-    ERROR_IO_PENDING, GENERIC_READ, GENERIC_WRITE, HANDLE, INVALID_HANDLE_VALUE, WAIT_TIMEOUT,
+    ERROR_IO_INCOMPLETE, ERROR_IO_PENDING, GENERIC_READ, GENERIC_WRITE, HANDLE,
+    INVALID_HANDLE_VALUE, WAIT_TIMEOUT,
 };
 use windows_sys::Win32::Storage::FileSystem::{
     CreateFileW, FILE_FLAG_OVERLAPPED, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING, ReadFile,
@@ -203,7 +204,7 @@ impl Hid {
             return Ok(Some(done as usize));
         }
         match last_error() {
-            WAIT_TIMEOUT => Ok(None),
+            code if still_running(code) => Ok(None),
             code => Err(super::error(code)),
         }
     }
@@ -259,6 +260,12 @@ fn unframe(report: &[u8]) -> &[u8] {
         Some((0, rest)) => rest,
         _ => report,
     }
+}
+
+/// What `GetOverlappedResultEx` reports for a transfer that is not done yet: `WAIT_TIMEOUT` after a
+/// wait, `ERROR_IO_INCOMPLETE` without one.
+fn still_running(code: u32) -> bool {
+    matches!(code, WAIT_TIMEOUT | ERROR_IO_INCOMPLETE)
 }
 
 /// Copies what fits of `from` to the start of `to`, and says how much that was.
@@ -405,6 +412,16 @@ impl Drop for Hid {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_unfinished_transfer_is_no_error() {
+        assert!(still_running(WAIT_TIMEOUT));
+        assert!(
+            still_running(ERROR_IO_INCOMPLETE),
+            "what a wait of 0 ms reports"
+        );
+        assert!(!still_running(ERROR_IO_PENDING + 1));
+    }
 
     #[test]
     fn report_zero_is_left_out_like_hidraw() {
