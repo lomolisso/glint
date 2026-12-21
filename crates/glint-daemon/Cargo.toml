@@ -43,3 +43,7 @@ windows-sys.workspace = true
 [dev-dependencies]
 glint-core = { workspace = true, features = ["testing"] }
 tempfile.workspace = true
+
+[[bench]]
+name = "frames"
+harness = false
