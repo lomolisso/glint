@@ -42,11 +42,17 @@ pub fn text(devices: &[Device]) -> String {
     }
 
     if devices.iter().flat_map(|d| &d.channels).any(|c| c.asked) {
-        text += "\npump?: counts as a pump until /etc/glint/config.toml says what is connected.\n";
+        text += &format!(
+            "\npump?: counts as a pump until {} says what is connected.\n",
+            crate::CONFIG
+        );
     }
     if devices.iter().any(|d| d.state == State::Disabled) {
-        text += "\nDisabled devices get no data. Enable them in /etc/glint/config.toml, then run \
-                 `sudo glint reload`.\n";
+        text += &format!(
+            "\nDisabled devices get no data. Enable them in {}, then run {}.\n",
+            crate::CONFIG,
+            glint_client::as_admin("glint reload")
+        );
     }
     if !unsupported.is_empty() {
         let count = unsupported.len();
@@ -110,6 +116,7 @@ fn state(state: State) -> &'static str {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(unix)]
     use glint_client::types::Sensor;
 
     use super::*;
@@ -143,6 +150,7 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     fn sensor(name: &str, celsius: Option<f64>) -> Sensor {
         Sensor {
             name: name.into(),
@@ -150,6 +158,8 @@ mod tests {
         }
     }
 
+    // Pins Linux paths and messages.
+    #[cfg(unix)]
     #[test]
     fn status() {
         let mut hub = device("hub", State::Running);

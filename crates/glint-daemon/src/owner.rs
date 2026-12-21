@@ -5,6 +5,7 @@ use std::io;
 use std::path::Path;
 
 /// Programs that drive the same devices, as the kernel names their processes, in lower case.
+#[cfg(unix)]
 const OTHER_TOOLS: [&str; 4] = ["openlinkhub", "openrgb", "coolercontrold", "liquidctl"];
 
 /// A kernel lock (`flock`). It ends with the process, however that ends, so a file that is left
@@ -33,12 +34,19 @@ impl Lock {
 }
 
 /// The name of another running tool for the same devices. `proc` is `/proc` outside of tests.
+#[cfg(unix)]
 pub fn other_tool(proc: &Path) -> Option<String> {
     let processes = fs::read_dir(proc).ok()?.flatten();
     processes
         .filter_map(|process| fs::read_to_string(process.path().join("comm")).ok())
         .map(|name| name.trim().to_string())
         .find(|name| OTHER_TOOLS.contains(&name.to_lowercase().as_str()))
+}
+
+/// The name of another running tool for the same devices. Windows has no `/proc`.
+#[cfg(windows)]
+pub fn other_tool(_: &Path) -> Option<String> {
+    crate::windows::other_tool()
 }
 
 #[cfg(test)]
@@ -57,6 +65,7 @@ mod tests {
         Lock::take(&run).unwrap();
     }
 
+    #[cfg(unix)]
     #[test]
     fn other_tools_are_found() {
         let proc = tempfile::tempdir().unwrap();

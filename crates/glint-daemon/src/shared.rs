@@ -12,7 +12,7 @@ use anyhow::{Context, Result, bail};
 use glint_client::types::State;
 use glint_core::TransportError;
 use glint_core::bus::Found;
-use glint_core::data::Catalog;
+use glint_core::data::{self, Catalog};
 use glint_core::device::PanelStats;
 use glint_core::transport::{self, I2cAddress, Io};
 
@@ -48,6 +48,7 @@ pub struct System {
 }
 
 impl System {
+    #[cfg(unix)]
     pub fn real() -> Result<Self> {
         let mut catalog = glint_drivers::catalog().map_err(|errors| {
             let errors: Vec<_> = errors.iter().map(ToString::to_string).collect();
@@ -71,20 +72,46 @@ impl System {
         })
     }
 
+    /// Everything below `C:\ProgramData\glint`. Windows has no sysfs and no procfs.
+    #[cfg(windows)]
+    pub fn real() -> Result<Self> {
+        let base = crate::windows::base();
+        let mut catalog = glint_drivers::catalog().map_err(|errors| {
+            let errors: Vec<_> = errors.iter().map(ToString::to_string).collect();
+            anyhow::anyhow!("shipped data files: {}", errors.join("\n"))
+        })?;
+        for error in catalog.add_local(&base.join("devices"), 0) {
+            tracing::error!("local data file skipped: {error}");
+        }
+        let cards = Cards::default();
+        Ok(Self {
+            config: base.join("config.toml"),
+            state: base.join("state"),
+            run: base.join("run"),
+            sys: PathBuf::new(),
+            proc: PathBuf::new(),
+            owner: 0,
+            catalog,
+            discover: Box::new(|| glint_core::discovery::discover("".as_ref())),
+            open: Box::new(transport::open),
+            card: Box::new(move |card| cards.read(card)),
+        })
+    }
+
     /// Without a file nothing is configured, so only verified devices are used.
     pub fn read_config(&self) -> Result<Config> {
-        use std::os::unix::fs::MetadataExt;
         let path = &self.config;
         let name = path.display();
-        let info = match path.metadata() {
+        match path.metadata() {
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
                 tracing::warn!("{name} does not exist");
                 return Ok(Config::default());
             }
             info => info.with_context(|| format!("{name}"))?,
         };
-        if info.uid() != self.owner || info.mode() & 0o022 != 0 {
-            bail!("{name} must be writable by root only");
+        let safe = data::protected(path, self.owner).map_err(|e| anyhow::anyhow!("{name}: {e}"))?;
+        if !safe {
+            bail!("{name} must be writable by {} only", data::ADMIN);
         }
         let text = std::fs::read_to_string(path).with_context(|| format!("{name}"))?;
         config::parse(&text, &self.catalog).map_err(|e| anyhow::anyhow!("{name}: {e}"))

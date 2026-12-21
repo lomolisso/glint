@@ -1,6 +1,7 @@
 //! Asks what to enable and turns the answers into the text of a configuration.
 
 use std::fmt::Write as _;
+#[cfg(any(unix, test))]
 use std::fs;
 use std::io::{self, BufRead, Write};
 use std::path::Path;
@@ -12,14 +13,21 @@ use glint_drivers::corsair_hub;
 use crate::scan::verification;
 
 /// Sensors of the processor, as kernel driver and label.
+#[cfg(any(unix, test))]
 const CPU_SENSORS: [(&str, &str); 2] = [("coretemp", "Package id 0"), ("k10temp", "Tctl")];
 
 const COOLANT_CURVE: &str = "[[25, 30], [35, 60], [40, 100]]";
 /// A processor gets hot within a second, so this one starts later.
 const CPU_CURVE: &str = "[[50, 30], [70, 60], [85, 100]]";
 
+#[cfg(unix)]
 const HEADER: &str = "\
 # Written by `glint setup`. After a change, run `sudo glint reload`.
+# A channel without a cooling policy runs at 100 percent. For a constant speed, use `fixed = 80`.
+";
+#[cfg(windows)]
+const HEADER: &str = "\
+# Written by `glint setup`. After a change, run `glint reload` as administrator.
 # A channel without a cooling policy runs at 100 percent. For a constant speed, use `fixed = 80`.
 ";
 
@@ -34,17 +42,25 @@ impl<'a> Machine<'a> {
         self.devices.is_empty()
     }
 
+    #[cfg_attr(windows, expect(unused_variables, reason = "Windows has no sysfs"))]
     pub fn new(devices: &'a [Detected<'a>], sysfs: &Path) -> Self {
         let supported = devices
             .iter()
             .filter_map(|d| Some((d.name.as_str(), d.entry?)));
         Self {
             devices: supported.collect(),
+            #[cfg(unix)]
             cpu: cpu_sensor(sysfs),
+            // Read through PawnIO under its Linux name, see `glint_cooling::source`.
+            #[cfg(windows)]
+            cpu: glint_core::windows::pawnio::package_temperature()
+                .is_ok()
+                .then_some(("coretemp", "Package id 0")),
         }
     }
 }
 
+#[cfg(any(unix, test))]
 fn cpu_sensor(sysfs: &Path) -> Option<(&'static str, &'static str)> {
     let is = |file: &Path, text: &str| fs::read_to_string(file).is_ok_and(|t| t.trim() == text);
     let files = |dir: &Path| fs::read_dir(dir).into_iter().flatten().flatten();
@@ -253,6 +269,8 @@ mod tests {
         Ok((config, String::from_utf8(output).unwrap()))
     }
 
+    // Pins Linux paths and messages.
+    #[cfg(unix)]
     #[test]
     fn a_whole_setup() {
         let core = "y\nfan\npump\nwhat\nnothing\n\n\n\n";

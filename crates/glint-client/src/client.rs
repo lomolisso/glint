@@ -1,5 +1,6 @@
 use std::fmt::Write as _;
 use std::io::{self, BufReader, ErrorKind};
+#[cfg(unix)]
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -7,7 +8,11 @@ use std::time::Duration;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
+#[cfg(windows)]
+use uds_windows::UnixStream;
 
+#[cfg(windows)]
+use crate::LOG;
 use crate::SOCKET;
 use crate::types::{Device, Look};
 use crate::wire::{self, Call, Reply};
@@ -18,29 +23,76 @@ const TIMEOUT: Duration = Duration::from_secs(30);
 /// Each message says what to do next.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error(
-        "the glint daemon is not running: nothing listens on {0}\n\
-         Start it with `sudo systemctl start glintd`. If it stops again, `journalctl -u glintd` says why."
+    #[cfg_attr(
+        unix,
+        error(
+            "the glint daemon is not running: nothing listens on {0}\n\
+             Start it with `sudo systemctl start glintd`. If it stops again, `journalctl -u glintd` says why."
+        )
+    )]
+    #[cfg_attr(
+        windows,
+        error(
+            "the glint daemon is not running: nothing listens on {0}\n\
+             Start it with `sc.exe start glintd` as administrator. If it stops again, {LOG} says why."
+        )
     )]
     NotRunning(PathBuf),
-    #[error(
-        "no access to {0}\n\
-         Join the group `glint` with `sudo usermod -aG glint $USER`, then log out and in again."
+    #[cfg_attr(
+        unix,
+        error(
+            "no access to {0}\n\
+             Join the group `glint` with `sudo usermod -aG glint $USER`, then log out and in again."
+        )
+    )]
+    #[cfg_attr(
+        windows,
+        error(
+            "no access to {0}\n\
+             Join the group `glint` with `net localgroup glint %USERNAME% /add` as administrator, \
+             then sign out and in again."
+        )
     )]
     NoAccess(PathBuf),
     #[error("no device is called `{0}`. `glint status` lists the names.")]
     NoSuchDevice(String),
-    #[error("only root may do this, because it changes cooling or wears out memory. Use `sudo`.")]
+    #[cfg_attr(
+        unix,
+        error(
+            "only root may do this, because it changes cooling or wears out memory. Use `sudo`."
+        )
+    )]
+    #[cfg_attr(
+        windows,
+        error(
+            "only an administrator may do this, because it changes cooling or wears out memory. \
+             Use a terminal opened with \"Run as administrator\"."
+        )
+    )]
     NotAllowed,
     /// The daemon refused the request and changed nothing.
     #[error("{0}")]
     Invalid(String),
-    #[error(
-        "the glint daemon did not answer in time. `journalctl -u glintd` shows what it is doing."
+    #[cfg_attr(
+        unix,
+        error(
+            "the glint daemon did not answer in time. `journalctl -u glintd` shows what it is doing."
+        )
+    )]
+    #[cfg_attr(
+        windows,
+        error("the glint daemon did not answer in time. {LOG} shows what it is doing.")
     )]
     Timeout,
-    #[error(
-        "the glint daemon closed the connection. Try again, `journalctl -u glintd` may say why."
+    #[cfg_attr(
+        unix,
+        error(
+            "the glint daemon closed the connection. Try again, `journalctl -u glintd` may say why."
+        )
+    )]
+    #[cfg_attr(
+        windows,
+        error("the glint daemon closed the connection. Try again, {LOG} may say why.")
     )]
     Closed,
     #[error(
@@ -204,6 +256,7 @@ fn error(name: &str, parameters: &Value) -> Error {
     match name {
         "dev.glint.Control.NoSuchDevice" => Error::NoSuchDevice(text("device")),
         "dev.glint.Control.NotAllowed" => Error::NotAllowed,
+        "dev.glint.Control.NoAccess" => Error::NoAccess(socket()),
         "dev.glint.Control.Invalid" => Error::Invalid(text("message")),
         other => Error::Mismatch(other.into()),
     }
@@ -231,8 +284,12 @@ impl Iterator for Watch {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(unix)]
     use std::os::unix::net::UnixListener;
     use std::thread::{self, JoinHandle};
+
+    #[cfg(windows)]
+    use uds_windows::UnixListener;
 
     use super::*;
     use crate::interface::Interface;

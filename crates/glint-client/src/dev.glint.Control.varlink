@@ -145,3 +145,6 @@ method StorePicture(device: string, picture: string) -> ()
 error NoSuchDevice (device: string)
 error Invalid (message: string)
 error NotAllowed ()
+# On Windows, for a user who is neither an administrator nor in the group `glint`. On Linux the
+# permissions of the socket keep such users out.
+error NoAccess ()

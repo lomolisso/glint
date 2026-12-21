@@ -66,6 +66,7 @@ mod tests {
 
     use super::*;
 
+    #[cfg(unix)]
     const FILE: &str = r##"
         [[lights]]
         effect = "liquid-temperature"
@@ -78,6 +79,8 @@ mod tests {
         picture = "cat.gif"
     "##;
 
+    // Pins Linux paths and messages.
+    #[cfg(unix)]
     #[test]
     fn a_look_file_is_read() {
         let dir = tempfile::tempdir().unwrap();

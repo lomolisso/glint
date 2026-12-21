@@ -1,5 +1,7 @@
 //! Runs the program against a small fake daemon and a copy of sysfs.
 
+#![cfg(unix)]
+
 use std::fs;
 use std::io::{BufReader, Write};
 use std::os::unix::fs::{PermissionsExt, symlink};
