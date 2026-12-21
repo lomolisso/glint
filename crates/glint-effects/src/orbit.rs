@@ -48,24 +48,29 @@ const GLOW_LIGHT: f32 = 0.28;
 /// Light of the circle that a line runs on.
 const REST: f32 = 0.07;
 
-/// A pixel near a track.
-struct Spot {
-    at: usize,
+/// The pixels near a track, as columns that the drawing reads one after another.
+#[derive(Default)]
+struct Spots {
+    at: Vec<u32>,
     /// Share of the circle from the top, clockwise.
-    turn: f32,
+    turn: Vec<f32>,
     /// Light of the line and of its glow.
-    line: f32,
-    glow: f32,
+    line: Vec<f32>,
+    glow: Vec<f32>,
 }
 
 pub struct Orbit {
     side: f32,
-    tracks: Vec<Vec<Spot>>,
-    /// The colors around the circle, the last one runs back into the first.
-    colors: Vec<Rgb>,
+    tracks: Vec<Spots>,
+    /// The colors around the circle, the last one runs back into the first. As floats, ready to mix.
+    colors: Vec<[f32; 3]>,
 }
 
+/// Colors around the circle. An index fits a `u8`.
 const COLORS: usize = 256;
+const _: () = assert!(COLORS == 256);
+/// Spots drawn as one piece.
+const CHUNK: usize = 512;
 
 impl Orbit {
     pub fn new(colors: &[Rgb], width: u16, height: u16) -> Self {
@@ -74,19 +79,19 @@ impl Orbit {
         let spots = |track: &Track| {
             let (radius, half) = (track.radius * side, track.width * side / 2.0);
             let reach = half * 2.0 * GLOW;
-            let mut spots = Vec::new();
+            let mut spots = Spots::default();
             for y in 0..height {
                 for x in 0..width {
                     let (dx, dy) = (f32::from(x) + 0.5 - cx, f32::from(y) + 0.5 - cy);
                     let away = (dx.hypot(dy) - radius).abs();
                     if away < half + reach {
                         let fade = 1.0 - (away - half).max(0.0) / reach;
-                        spots.push(Spot {
-                            at: usize::from(y) * usize::from(width) + usize::from(x),
-                            turn: (dx.atan2(-dy) / TAU).rem_euclid(1.0),
-                            line: (half - away + 0.5).clamp(0.0, 1.0),
-                            glow: fade * fade * GLOW_LIGHT,
-                        });
+                        spots
+                            .at
+                            .push(u32::from(y) * u32::from(width) + u32::from(x));
+                        spots.turn.push((dx.atan2(-dy) / TAU).rem_euclid(1.0));
+                        spots.line.push((half - away + 0.5).clamp(0.0, 1.0));
+                        spots.glow.push(fade * fade * GLOW_LIGHT);
                     }
                 }
             }
@@ -95,7 +100,10 @@ impl Orbit {
         Self {
             side,
             tracks: TRACKS.iter().map(spots).collect(),
-            colors: around(colors),
+            colors: around(colors)
+                .iter()
+                .map(|c| [c.r, c.g, c.b].map(f32::from))
+                .collect(),
         }
     }
 
@@ -103,56 +111,81 @@ impl Orbit {
     pub fn draw(&self, time: Duration, round: Duration, frame: &mut Frame) {
         let turns = time.as_secs_f64() / round.as_secs_f64().max(0.1);
         let (pixels, _) = frame.rgb.as_chunks_mut::<3>();
+        // The colors circle too, so a line changes its color on the way.
+        let shift = turns.fract() as f32;
         for (track, spots) in TRACKS.iter().zip(&self.tracks) {
             let moved = (turns * track.rounds).rem_euclid(1.0) as f32 + track.start;
             let pixels_long = track.length * TAU * track.radius * self.side;
-            let reach = track.width * self.side * GLOW;
-            // The colors circle too, so a line changes its color on the way.
-            let shift = turns.fract() as f32;
-            for spot in spots {
-                let Some(pixel) = pixels.get_mut(spot.at) else {
-                    continue;
-                };
-                let place = ((spot.turn - moved + 2.0) * track.lines).fract() / track.lines;
-                let place = place / track.length;
-                let place = if track.rounds > 0.0 {
-                    place
-                } else {
-                    1.0 - place
-                };
-                // Off the lines `tail` is 0 and only the circle shines, which the full formula below
-                // gives too, without its sine. Most spots are glow and stay dark there.
-                let light = if (0.0..=1.0).contains(&place) {
+            let per_reach = 1.0 / (track.width * self.side * GLOW);
+            let ahead = (2.0 - moved) * track.lines;
+            let per_line = 1.0 / (track.lines * track.length);
+            let forward = track.rounds > 0.0;
+            // A piece at a time: first the light and the color of each spot, without branches, so
+            // that the compiler works on several spots at once; then the lit ones are mixed in.
+            let (mut lights, mut colors) = ([0.0; CHUNK], [0; CHUNK]);
+            let pieces = spots.turn.chunks(CHUNK).zip(spots.line.chunks(CHUNK));
+            let pieces = pieces
+                .zip(spots.glow.chunks(CHUNK))
+                .zip(spots.at.chunks(CHUNK));
+            for (((turns, lines), glows), ats) in pieces {
+                let columns = turns.iter().zip(lines).zip(glows);
+                for (light, ((&turn, &line), &glow)) in lights.iter_mut().zip(columns) {
+                    // Where the spot is along its line, from the tail at 0 to the head at 1.
+                    let place = fract(turn * track.lines + ahead) * per_line;
+                    let place = if forward { place } else { 1.0 - place };
                     let tail = tail(place);
                     // Pixels to the head, where the line and its glow end softly.
-                    let left = (1.0 - place).max(0.0) * pixels_long;
-                    let line = (tail * (left / 1.5).min(1.0)).max(REST);
-                    let glow = tail * (left / reach).min(1.0);
-                    (spot.line * line).max(spot.glow * glow)
-                } else {
-                    spot.line * REST
-                };
-                if light <= 0.0 {
-                    continue;
+                    let left = (1.0 - place) * pixels_long;
+                    let lit = (line * (tail * (left * (1.0 / 1.5)).min(1.0)).max(REST))
+                        .max(glow * (tail * (left * per_reach).min(1.0)));
+                    // Off the lines only the circle shines. Most spots are glow, dark there.
+                    *light = if (0.0..=1.0).contains(&place) {
+                        lit
+                    } else {
+                        line * REST
+                    };
                 }
-                let at = (spot.turn + shift).fract() * COLORS as f32;
-                let color = self.colors[at as usize % COLORS];
-                for (below, color) in pixel.iter_mut().zip([color.r, color.g, color.b]) {
-                    let mixed = f32::from(*below) * (1.0 - light) + f32::from(color) * light;
-                    *below = mixed as u8;
+                for (color, &turn) in colors.iter_mut().zip(turns) {
+                    *color = (fract(turn + shift) * COLORS as f32) as u8;
+                }
+                for ((&at, &color), &light) in ats.iter().zip(&colors).zip(&lights) {
+                    if light <= 0.0 {
+                        continue;
+                    }
+                    let Some(pixel) = pixels.get_mut(at as usize) else {
+                        continue;
+                    };
+                    let color = self.colors[usize::from(color)];
+                    for (below, color) in pixel.iter_mut().zip(color) {
+                        *below = (f32::from(*below) * (1.0 - light) + color * light) as u8;
+                    }
                 }
             }
         }
     }
 }
 
+/// [`f32::fract`] for values below 2^31, as all are here. Unlike `fract` on x86_64 processors that
+/// may lack SSE4.1, it needs no library call and works on several values at once.
+fn fract(x: f32) -> f32 {
+    x - x as i32 as f32
+}
+
 /// Light along a line, from 0 at its start to 1 at its end: a tail that fades in to a bright head.
+/// It is `(place * PI / 2).sin().powi(2)`, by a series that is much faster than the library's sine
+/// and as exact as an f32 can be.
 fn tail(place: f32) -> f32 {
-    if (0.0..=1.0).contains(&place) {
-        (place * PI / 2.0).sin().powi(2)
-    } else {
-        0.0
-    }
+    let x = place * (PI / 2.0);
+    let x2 = x * x;
+    let terms = [
+        -1.0 / 39_916_800.0,
+        1.0 / 362_880.0,
+        -1.0 / 5040.0,
+        1.0 / 120.0,
+        -1.0 / 6.0,
+    ];
+    let sine = x + x * x2 * terms.iter().fold(0.0, |sum, term| sum * x2 + term);
+    sine * sine
 }
 
 fn around(colors: &[Rgb]) -> Vec<Rgb> {
@@ -226,39 +259,43 @@ mod tests {
             let moved = (turns * track.rounds).rem_euclid(1.0) as f32 + track.start;
             let pixels_long = track.length * TAU * track.radius * orbit.side;
             let reach = track.width * orbit.side * GLOW;
-            // The colors circle too, so a line changes its color on the way.
             let shift = turns.fract() as f32;
-            for spot in spots {
-                let Some(pixel) = pixels.get_mut(spot.at) else {
+            for i in 0..spots.at.len() {
+                let (turn, glow) = (spots.turn[i], spots.glow[i]);
+                let Some(pixel) = pixels.get_mut(spots.at[i] as usize) else {
                     continue;
                 };
-                let place = ((spot.turn - moved + 2.0) * track.lines).fract() / track.lines;
+                let place = ((turn - moved + 2.0) * track.lines).fract() / track.lines;
                 let place = place / track.length;
                 let place = if track.rounds > 0.0 {
                     place
                 } else {
                     1.0 - place
                 };
-                let tail = tail(place);
-                // Pixels to the head, where the line and its glow end softly.
+                let tail = if (0.0..=1.0).contains(&place) {
+                    (place * PI / 2.0).sin().powi(2)
+                } else {
+                    0.0
+                };
                 let left = (1.0 - place).max(0.0) * pixels_long;
                 let line = (tail * (left / 1.5).min(1.0)).max(REST);
-                let glow = tail * (left / reach).min(1.0);
-                let light = (spot.line * line).max(spot.glow * glow);
+                let glow = glow * (tail * (left / reach).min(1.0));
+                let light = (spots.line[i] * line).max(glow);
                 if light <= 0.0 {
                     continue;
                 }
-                let at = (spot.turn + shift).fract() * COLORS as f32;
+                let at = (turn + shift).fract() * COLORS as f32;
                 let color = orbit.colors[at as usize % COLORS];
-                for (below, color) in pixel.iter_mut().zip([color.r, color.g, color.b]) {
-                    let mixed = f32::from(*below) * (1.0 - light) + f32::from(color) * light;
+                for (below, color) in pixel.iter_mut().zip(color) {
+                    let mixed = f32::from(*below) * (1.0 - light) + color * light;
                     *below = mixed as u8;
                 }
             }
         }
     }
 
-    /// Every frame of a round on the cooler's screen, over a picture, is the same as before.
+    /// Every frame of a round on the cooler's screen, over a picture, looks the same as before: rounding may
+    /// move a few colors by 1 of 255.
     #[test]
     fn same_pixels_as_the_reference() {
         let orbit = Orbit::new(&[RED, BLUE, Rgb::new(0, 200, 90)], 480, 480);
@@ -268,13 +305,21 @@ mod tests {
             *pixel = [(i % 251) as u8, (i % 241) as u8, (i % 239) as u8];
         }
         let round = Duration::from_secs(9);
+        let (mut values, mut changed, mut most) = (0, 0, 0);
         for millis in (0..9_000).step_by(37) {
             let time = Duration::from_millis(millis);
             let (mut fast, mut slow) = (below.clone(), below.clone());
             orbit.draw(time, round, &mut fast);
             reference(&orbit, time, round, &mut slow);
-            assert!(fast == slow, "the frame at {millis} ms differs");
+            for (a, b) in fast.rgb.iter().zip(&slow.rgb) {
+                values += 1;
+                changed += usize::from(a != b);
+                most = most.max(a.abs_diff(*b));
+            }
         }
+        println!("{changed} of {values} color values differ, by at most {most}");
+        assert!(most <= 1);
+        assert!(changed * 10_000 < values, "more than 1 in 10,000");
     }
 
     /// No size or time may stop the daemon.
