@@ -12,7 +12,7 @@ use std::time::Duration;
 use glint_core::data;
 use glint_core::device::{Lighting, Zone};
 use glint_core::transport::I2cIo;
-use glint_core::{Device, DeviceError, Driver, Info, Open, Probe, ReleaseKind, Rgb};
+use glint_core::{Device, DeviceError, Driver, Info, Open, Probe, ReleaseKind, Rgb, TransportError};
 
 pub const DRIVER: Driver = Driver {
     protocol: "gigabyte-gpu",
@@ -82,12 +82,33 @@ fn open(io: Box<dyn I2cIo>, file: &str) -> Result<Box<dyn Device>, DeviceError> 
 const MODE_TIME: Duration = Duration::from_millis(10);
 /// And as long after each pair of a ring.
 const PAIR_TIME: Duration = Duration::from_millis(2);
+/// Pauses before a packet that failed is sent again. NVAPI on Windows fails a packet now and then
+/// while the controller is fine, as a restart shows. A hung one gets at most two packets more.
+const RESEND: [Duration; 2] = [Duration::from_millis(10), Duration::from_millis(100)];
+
+/// Sends a packet, again after a failure that may pass. Every packet of this driver sets a mode or
+/// colors, so one that arrives twice does no harm.
+fn send(io: &mut dyn I2cIo, packet: &[u8]) -> Result<(), TransportError> {
+    let mut result = io.write(packet);
+    for pause in RESEND {
+        match &result {
+            Err(error @ (TransportError::Io(_) | TransportError::Timeout | TransportError::Busy)) => {
+                tracing::warn!("the light controller did not take a packet, sending it again: {error}");
+                io.pause(pause);
+                result = io.write(packet);
+            }
+            _ => break,
+        }
+    }
+    result
+}
 
 struct Lights {
     io: Box<dyn I2cIo>,
     params: Params,
     shown: Shown,
-    /// Set by the first failure and never cleared. More traffic could make a hung controller worse.
+    /// Set by the first failure that a resend did not cure, and never cleared. More traffic could
+    /// make a hung controller worse.
     stopped: bool,
 }
 
@@ -180,14 +201,14 @@ impl Lighting for Lights {
         self.shown = match shown {
             Shown::Same(color) if same && color == first => Shown::Same(color),
             Shown::Same(_) if same => {
-                self.talk(|io| Ok(io.write(&wire::color(first))?))?;
+                self.talk(|io| Ok(send(io, &wire::color(first))?))?;
                 Shown::Same(first)
             }
             Shown::Unknown if same => {
                 self.talk(|io| {
-                    io.write(&wire::fixed_color(wire::ALL))?;
+                    send(io, &wire::fixed_color(wire::ALL))?;
                     io.pause(MODE_TIME);
-                    Ok(io.write(&wire::color(first))?)
+                    Ok(send(io, &wire::color(first))?)
                 })?;
                 Shown::Same(first)
             }
@@ -212,11 +233,11 @@ impl Lights {
         let old = before.map(|b| b.split_at(rings.len()));
         if old.is_none_or(|(old, _)| old != rings) {
             self.talk(|io| {
-                io.write(&wire::fixed_color(wire::RINGS))?;
+                send(io, &wire::fixed_color(wire::RINGS))?;
                 io.pause(MODE_TIME);
                 let (pairs, _) = rings.as_chunks::<2>();
                 for (pair, [a, b]) in (0..).zip(pairs) {
-                    io.write(&wire::ring_pair(pair, *a, *b))?;
+                    send(io, &wire::ring_pair(pair, *a, *b))?;
                     io.pause(PAIR_TIME);
                 }
                 io.pause(MODE_TIME);
@@ -232,13 +253,13 @@ impl Lights {
                 continue;
             };
             self.talk(|io| {
-                io.write(&wire::fixed_color(id))?;
+                send(io, &wire::fixed_color(id))?;
                 io.pause(MODE_TIME);
-                io.write(&packet)?;
+                send(io, &packet)?;
                 io.pause(PAIR_TIME);
                 // The vendor's program does this for area 6 only.
                 if id == 6 {
-                    io.write(&wire::fixed_color(id))?;
+                    send(io, &wire::fixed_color(id))?;
                     io.pause(MODE_TIME);
                 }
                 Ok(())

@@ -62,7 +62,9 @@ Reference: OpenRGB, and a log of the vendor software on an RTX 4090 MASTER, atta
 - While all LEDs have the same color, glint sends one color for the whole card. After the first frame
   with different colors it sends each changed area by itself: the mode for this area, then its colors.
 - The vendor software saves after it sets areas. glint leaves that out, and the colors show anyway.
-- After a wrong answer or a failed write it stops and does not try again.
+- A failed color or mode packet is sent again after 10 ms and after 100 ms: on Windows the NVIDIA
+  driver fails one now and then. After a wrong answer, or a packet that failed three times, it stops
+  and does not try again.
 - Read [Known risks](../guide/safety.md#known-risks) before you enable it.
 - Release: `none`.
 

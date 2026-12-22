@@ -23,6 +23,7 @@ struct State {
     pauses: Vec<Duration>,
     calls: usize,
     fail_at: Option<usize>,
+    fail_from: Option<usize>,
     unplugged: bool,
 }
 
@@ -40,6 +41,7 @@ impl Fake {
             pauses: Vec::new(),
             calls: 0,
             fail_at: None,
+            fail_from: None,
             unplugged: false,
         })))
     }
@@ -58,6 +60,12 @@ impl Fake {
     /// Makes call number `n`, counted from 0, fail with a timeout.
     pub fn fail_at(self, n: usize) -> Self {
         self.state().fail_at = Some(n);
+        self
+    }
+
+    /// Makes call number `n` and every later one fail with a timeout.
+    pub fn fail_from(self, n: usize) -> Self {
+        self.state().fail_from = Some(n);
         self
     }
 
@@ -112,7 +120,7 @@ impl Fake {
         if state.unplugged {
             return Err(TransportError::Gone);
         }
-        if state.fail_at == Some(call) {
+        if state.fail_at == Some(call) || state.fail_from.is_some_and(|n| call >= n) {
             return Err(TransportError::Timeout);
         }
         let request = Transfer::new(kind, data);

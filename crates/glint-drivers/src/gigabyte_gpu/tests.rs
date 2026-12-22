@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use glint_core::bus::Match;
 use glint_core::recording::{Kind, Transfer};
 use glint_core::testing::Fake;
@@ -120,18 +122,59 @@ fn nothing_is_sent_after_a_bad_probe() {
 
 /// Call 0 is the probe, call 1 its reply, call 2 the mode, call 3 the first color.
 #[test]
-fn nothing_is_sent_after_a_failed_call() {
-    for failing in 0..4 {
+fn nothing_is_sent_after_a_failed_probe() {
+    for failing in 0..2 {
         let fake = card(REPLY).fail_at(failing);
+        let mut device = device(&fake);
+        assert_eq!(device.init().err(), Some(TransportError::Timeout.into()));
+        assert!(show(device.as_mut(), Rgb::new(1, 2, 3)).is_err());
+        assert!(device.init().is_err());
+        assert_eq!(fake.calls(), failing + 1);
+    }
+}
+
+#[test]
+fn a_packet_that_fails_once_is_sent_again() {
+    for failing in 2..4 {
+        let fake = card(REPLY).fail_at(failing);
+        let mut device = device(&fake);
+        device.init().unwrap();
+        show(device.as_mut(), Rgb::new(1, 2, 3)).unwrap();
+        assert_eq!(fake.calls(), 5, "one packet twice");
+        assert!(fake.pauses().contains(&Duration::from_millis(10)));
+        show(device.as_mut(), Rgb::new(4, 5, 6)).unwrap();
+        assert_eq!(fake.calls(), 6, "and on as before");
+    }
+}
+
+/// A controller that keeps failing gets two more tries of the packet, then nothing.
+#[test]
+fn nothing_is_sent_after_a_packet_fails_three_times() {
+    for failing in 2..4 {
+        let fake = card(REPLY).fail_from(failing);
         let mut device = device(&fake);
         let result = device
             .init()
             .and_then(|_| show(device.as_mut(), Rgb::new(1, 2, 3)));
         assert_eq!(result, Err(TransportError::Timeout.into()));
+        assert_eq!(fake.calls(), failing + 3);
         assert!(show(device.as_mut(), Rgb::new(1, 2, 3)).is_err());
         assert!(device.init().is_err());
-        assert_eq!(fake.calls(), failing + 1);
+        assert_eq!(fake.calls(), failing + 3);
     }
+}
+
+#[test]
+fn a_card_that_is_gone_gets_no_second_packet() {
+    let fake = card(REPLY);
+    let mut device = device(&fake);
+    device.init().unwrap();
+    fake.unplug();
+    assert_eq!(
+        show(device.as_mut(), Rgb::new(1, 2, 3)),
+        Err(TransportError::Gone.into())
+    );
+    assert_eq!(fake.calls(), 3);
 }
 
 #[test]
