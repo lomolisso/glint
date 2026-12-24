@@ -427,10 +427,14 @@ impl Catalog {
             .into_iter()
             .flat_map(|found| {
                 let mut addresses = HashSet::new();
-                let mut entries: Vec<_> = self
+                let matching = self
                     .entries
                     .iter()
-                    .filter(|e| e.info.r#match.matches(&found))
+                    .filter(|e| e.info.r#match.matches(&found));
+                // A local file replaces the shipped ones for this device, also at other addresses.
+                let local = matching.clone().any(|e| e.local);
+                let mut entries: Vec<_> = matching
+                    .filter(|e| e.local || !local)
                     // Without an address all entries count as one, so the first one wins.
                     .filter(|e| addresses.insert(e.info.r#match.address(&found).ok().flatten()))
                     .map(Some)

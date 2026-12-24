@@ -99,6 +99,42 @@ mod tests {
         );
     }
 
+    /// A local file for a shipped device at another address must not leave the shipped one at the
+    /// old address as a second device.
+    #[cfg(unix)]
+    #[test]
+    fn a_local_file_replaces_the_shipped_one_at_another_address() {
+        use std::os::unix::fs::MetadataExt;
+        let dir = tempfile::tempdir().unwrap();
+        let text = fs::read_to_string(format!(
+            "{ROOT}/devices/corsair-dominator-platinum-ddr5.toml"
+        ))
+        .unwrap()
+        .replace(
+            "id = \"corsair-dominator-platinum-ddr5\"",
+            "id = \"my-dram\"",
+        )
+        .replace("part-prefix = \"CMT32GX5\"", "part-prefix = \"CMT32GX5M2\"")
+        .replace("base-address = 0x18", "base-address = 0x20");
+        let path = dir.path().join("my-dram.toml");
+        fs::write(&path, text).unwrap();
+        let mut catalog = catalog().unwrap();
+        let owner = fs::metadata(&path).unwrap().uid();
+        assert!(catalog.add_local(dir.path(), owner).is_empty());
+        let module = |part: &str| Found::Memory {
+            node: "/dev/null".into(),
+            spd_address: 0x50,
+            part: part.into(),
+        };
+        let found = vec![module("CMT32GX5M2E6000C36"), module("CMT32GX5M4E6000C36")];
+        let names: Vec<_> = catalog.detect(found).into_iter().map(|d| d.name).collect();
+        assert_eq!(
+            names,
+            ["my-dram-slot0", "corsair-dominator-platinum-ddr5-slot0"],
+            "other modules keep the shipped file"
+        );
+    }
+
     /// Each would otherwise send its commands to the other chip.
     #[test]
     fn gpu_protocols_are_tied_to_their_address() {

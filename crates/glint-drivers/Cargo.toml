@@ -24,3 +24,4 @@ glint-core = { workspace = true, features = ["testing"] }
 image.workspace = true
 proptest.workspace = true
 serde_json.workspace = true
+tempfile.workspace = true
