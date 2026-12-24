@@ -2,10 +2,10 @@
 
 use std::fmt::Write;
 
+use glint_core::Probe;
 use glint_core::bus::Match;
-use glint_core::data::{CoolingRule, DeviceType, Entry, Verification};
+use glint_core::data::{CoolingRule, DeviceType, Entry};
 use glint_core::types::{FAN_FLOOR, PUMP_FLOOR, Role};
-use glint_core::{Probe, ReleaseKind};
 
 const INTRO: &str = "\
 # Supported hardware
@@ -56,8 +56,8 @@ pub fn render(entries: &[Entry]) -> String {
             info.id,
             kind(info.r#type),
             info.protocol,
-            verification(info.verification),
-            release(e.driver.release),
+            info.verification.as_str(),
+            e.driver.release.as_str(),
         );
     }
     page += LEGEND;
@@ -82,11 +82,8 @@ fn device(page: &mut String, e: &Entry) {
     row("Id", format!("`{}`", info.id));
     row("Found by", found_by(&info.r#match));
     row("Protocol", format!("`{}`", info.protocol));
-    row(
-        "Verification",
-        format!("`{}`", verification(info.verification)),
-    );
-    row("Release", format!("`{}`", release(e.driver.release)));
+    row("Verification", format!("`{}`", info.verification.as_str()));
+    row("Release", format!("`{}`", e.driver.release.as_str()));
     row("Probe", format!("`{}`", probe(e.driver.probe)));
 
     if !info.cooling.is_empty() {
@@ -167,22 +164,6 @@ fn kind(t: DeviceType) -> &'static str {
     }
 }
 
-fn verification(v: Verification) -> &'static str {
-    match v {
-        Verification::Hardware => "hardware",
-        Verification::Community => "community",
-        Verification::Unverified => "unverified",
-    }
-}
-
-fn release(r: ReleaseKind) -> &'static str {
-    match r {
-        ReleaseKind::Command => "command",
-        ReleaseKind::Snapshot => "snapshot",
-        ReleaseKind::None => "none",
-    }
-}
-
 fn probe(p: Probe) -> &'static str {
     match p {
         Probe::Passive => "passive",
@@ -202,8 +183,8 @@ mod tests {
         assert_eq!(catalog.entries().len(), glint_drivers::shipped().count());
         for e in catalog.entries() {
             let id = &e.info.id;
-            let trust = verification(e.info.verification);
-            let back = release(e.driver.release);
+            let trust = e.info.verification.as_str();
+            let back = e.driver.release.as_str();
 
             let row = page
                 .lines()

@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use glint_core::{Frame, Rgb};
 use glint_drivers::corsair_lcd::wire;
-use glint_effects::effect::{Effect, EffectConfig};
+use glint_effects::effect::{Effect, EffectConfig, Stop};
 use glint_effects::gauge::{Gauge, Layer};
 use glint_effects::orbit::Orbit;
 
@@ -62,12 +62,17 @@ fn main() {
         black_box(wire::packets(&jpeg).count());
     });
 
-    let config: EffectConfig = toml::from_str(
-        r##"effect = "flow"
-            speed = 5
-            stops = [{ at = 0.0, color = "#ff0000" }, { at = 0.5, color = "#0000ff" }]"##,
-    )
-    .unwrap();
+    let stop = |at, color| Stop { at, color };
+    let config = EffectConfig {
+        effect: "flow".into(),
+        colors: vec![],
+        stops: vec![
+            stop(0.0, Rgb::new(255, 0, 0)),
+            stop(0.5, Rgb::new(0, 0, 255)),
+        ],
+        speed: Some(5.0),
+        brightness: None,
+    };
     let mut effect = Effect::new(&config, 1).unwrap();
     let mut leds = vec![Rgb::BLACK; 200];
     time("flow, 200 LEDs", |i| {

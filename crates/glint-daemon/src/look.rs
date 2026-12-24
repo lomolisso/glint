@@ -674,4 +674,11 @@ mod tests {
             assert!(!store.is_copy(&path), "{}", path.display());
         }
     }
+    #[test]
+    fn every_temperature_effect_has_a_source() {
+        use glint_effects::effect::{names, shows_temperature};
+        for name in names() {
+            assert_eq!(heat(name).is_some(), shows_temperature(name), "{name}");
+        }
+    }
 }

@@ -15,7 +15,6 @@ workspace = true
 ab_glyph.workspace = true
 glint-core.workspace = true
 image.workspace = true
-serde.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]

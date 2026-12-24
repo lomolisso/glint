@@ -529,7 +529,6 @@ dependencies = [
  "glint-core",
  "image",
  "proptest",
- "serde",
  "thiserror 2.0.21",
 ]
 

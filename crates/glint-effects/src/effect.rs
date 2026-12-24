@@ -6,7 +6,6 @@ use std::f64::consts::PI;
 use std::time::Duration;
 
 use glint_core::{Celsius, Rgb};
-use serde::Deserialize;
 
 use crate::Error;
 use crate::color::{
@@ -19,17 +18,14 @@ mod layered;
 mod tests;
 
 /// An effect and its settings. Missing settings get the defaults of the effect.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct EffectConfig {
     /// Name of the effect, such as `rainbow`.
     pub effect: String,
     /// Start and end color, or the only one: as many as the defaults, or none. `arc`, `rain` and
     /// `sequential` pick changing colors if both are equal.
-    #[serde(default)]
     pub colors: Vec<Rgb>,
     /// Colors of `gradient`, `flow` and the temperature effects.
-    #[serde(default)]
     pub stops: Vec<Stop>,
     /// Seconds per cycle in most effects, so larger is slower. Limited to 0.1 to 10. For
     /// `gradient` and `flow` there is no upper limit, and 0 or less means 5.
@@ -39,8 +35,7 @@ pub struct EffectConfig {
 }
 
 /// A color at a place in the gradient from 0 to 1, or at a temperature in Celsius.
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Stop {
     pub at: f64,
     pub color: Rgb,
