@@ -88,10 +88,17 @@ const YELLOW: Rgb = Rgb::new(255, 255, 0);
 const ORANGE: Rgb = Rgb::new(255, 100, 0);
 const CYAN: Rgb = Rgb::new(0, 255, 255);
 
-type Defaults = (Kind, f64, &'static [Rgb], &'static [(f64, Rgb)]);
+type Defaults = (
+    &'static str,
+    Kind,
+    f64,
+    &'static [Rgb],
+    &'static [(f64, Rgb)],
+);
 
-/// Kind, speed, colors and stops, from `database/rgb.json` of OpenLinkHub.
-fn defaults(effect: &str) -> Option<Defaults> {
+/// Every effect with its kind, speed, colors and stops, from `database/rgb.json` of OpenLinkHub.
+/// The only list of the effects.
+const EFFECTS: &[Defaults] = {
     use Kind::*;
     let spiral = PastelRainbow {
         twist: 5.0,
@@ -101,75 +108,95 @@ fn defaults(effect: &str) -> Option<Defaults> {
         twist: 1.0,
         rate: 4.0,
     };
-    Some(match effect {
-        "off" => (Solid, 4.0, &[], &[]),
-        "static" => (Solid, 4.0, &[CYAN], &[]),
-        "colorpulse" => (ColorPulse, 1.0, &[RED, Rgb::BLACK], &[]),
-        "colorshift" => (ColorShift, 4.0, &[RED, ORANGE], &[]),
-        "colorwarp" => (ColorWarp, 1.0, &[], &[]),
-        "gradient" => (
+    &[
+        ("off", Solid, 4.0, &[], &[]),
+        ("static", Solid, 4.0, &[CYAN], &[]),
+        ("colorpulse", ColorPulse, 1.0, &[RED, Rgb::BLACK], &[]),
+        ("colorshift", ColorShift, 4.0, &[RED, ORANGE], &[]),
+        ("colorwarp", ColorWarp, 1.0, &[], &[]),
+        (
+            "gradient",
             Gradient,
             10.0,
             &[],
             &[(0.0, RED), (0.33, GREEN), (0.66, BLUE), (1.0, YELLOW)],
         ),
-        "flow" => (Flow, 8.0, &[], &[(0.0, RED), (0.5, BLUE)]),
-        "cpu-temperature" => (
+        ("flow", Flow, 8.0, &[], &[(0.0, RED), (0.5, BLUE)]),
+        (
+            "cpu-temperature",
             Temperature,
             4.0,
             &[],
             &[(20.0, GREEN), (50.0, YELLOW), (95.0, RED)],
         ),
-        "gpu-temperature" => (
+        (
+            "gpu-temperature",
             Temperature,
             4.0,
             &[],
             &[(20.0, GREEN), (50.0, YELLOW), (80.0, RED)],
         ),
-        "liquid-temperature" => (
+        (
+            "liquid-temperature",
             Temperature,
             4.0,
             &[],
             &[(20.0, GREEN), (40.0, YELLOW), (60.0, RED)],
         ),
         // The reference has no middle color here and mixes with black at 0 instead.
-        "probe-temperature" => (
+        (
+            "probe-temperature",
             Temperature,
             4.0,
             &[],
             &[(0.0, GREEN), (0.0, Rgb::BLACK), (60.0, RED)],
         ),
-        "rainbow" => (Rainbow { twist: 1.0 }, 4.0, &[], &[]),
-        "spiralrainbow" => (Rainbow { twist: 3.0 }, 2.0, &[], &[]),
-        "pastelrainbow" => (pastel, 4.0, &[], &[]),
-        "pastelspiralrainbow" => (spiral, 2.0, &[], &[]),
-        "watercolor" => (Watercolor, 8.0, &[], &[]),
-        "circle" => (Circle, 1.0, &[RED, RED], &[]),
-        "circleshift" => (Circle, 5.0, &[RED, GREEN], &[]),
-        "spinner" => (Spinner, 1.0, &[RED, ORANGE], &[]),
-        "wave" => (
+        ("rainbow", Rainbow { twist: 1.0 }, 4.0, &[], &[]),
+        ("spiralrainbow", Rainbow { twist: 3.0 }, 2.0, &[], &[]),
+        ("pastelrainbow", pastel, 4.0, &[], &[]),
+        ("pastelspiralrainbow", spiral, 2.0, &[], &[]),
+        ("watercolor", Watercolor, 8.0, &[], &[]),
+        ("circle", Circle, 1.0, &[RED, RED], &[]),
+        ("circleshift", Circle, 5.0, &[RED, GREEN], &[]),
+        ("spinner", Spinner, 1.0, &[RED, ORANGE], &[]),
+        (
+            "wave",
             Wave,
             5.0,
-            const { &[Rgb::new(65, 143, 232), Rgb::new(130, 130, 130)] },
+            &[Rgb::new(65, 143, 232), Rgb::new(130, 130, 130)],
             &[],
         ),
-        "marquee" => (Marquee, 5.0, &[CYAN, CYAN], &[]),
-        "rotator" => (Rotator, 5.0, const { &[Rgb::new(255, 100, 149)] }, &[]),
-        "sequential" => (Sequential, 5.0, &[CYAN, CYAN], &[]),
-        "rotarystack" => (RotaryStack, 5.0, &[CYAN, CYAN], &[]),
-        "storm" => (
+        ("marquee", Marquee, 5.0, &[CYAN, CYAN], &[]),
+        ("rotator", Rotator, 5.0, &[Rgb::new(255, 100, 149)], &[]),
+        ("sequential", Sequential, 5.0, &[CYAN, CYAN], &[]),
+        ("rotarystack", RotaryStack, 5.0, &[CYAN, CYAN], &[]),
+        (
+            "storm",
             Storm,
             4.0,
-            const { &[Rgb::new(32, 62, 77), Rgb::new(255, 255, 255)] },
+            &[Rgb::new(32, 62, 77), Rgb::new(255, 255, 255)],
             &[],
         ),
-        "flickering" => (Flickering, 1.0, &[RED, ORANGE], &[]),
-        "nebula" => (Nebula, 5.0, &[], &[]),
-        "arc" => (Arc, 2.0, &[CYAN, CYAN], &[]),
-        "rain" => (Rain, 2.0, &[CYAN, CYAN], &[]),
-        "visor" => (Visor, 2.0, &[CYAN], &[]),
-        _ => return None,
-    })
+        ("flickering", Flickering, 1.0, &[RED, ORANGE], &[]),
+        ("nebula", Nebula, 5.0, &[], &[]),
+        ("arc", Arc, 2.0, &[CYAN, CYAN], &[]),
+        ("rain", Rain, 2.0, &[CYAN, CYAN], &[]),
+        ("visor", Visor, 2.0, &[CYAN], &[]),
+    ]
+};
+
+fn defaults(effect: &str) -> Option<Defaults> {
+    EFFECTS.iter().find(|(name, ..)| *name == effect).copied()
+}
+
+/// The names of all effects.
+pub fn names() -> impl Iterator<Item = &'static str> {
+    EFFECTS.iter().map(|(name, ..)| *name)
+}
+
+/// Whether the effect shows a temperature, so [`Effect::render`] needs one.
+pub fn shows_temperature(effect: &str) -> bool {
+    matches!(defaults(effect), Some((_, Kind::Temperature, ..)))
 }
 
 /// A running effect.
@@ -196,7 +223,7 @@ impl Effect {
         let name = &config.effect;
         let invalid = |problem: String| Error::Invalid(format!("effect `{name}`: {problem}"));
 
-        let (kind, speed, colors, stops) =
+        let (_, kind, speed, colors, stops) =
             defaults(name).ok_or_else(|| invalid("unknown name".into()))?;
         let colors = match config.colors.as_slice() {
             [] => colors,

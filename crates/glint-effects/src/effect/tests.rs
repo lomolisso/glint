@@ -3,39 +3,6 @@ use proptest::prelude::*;
 
 use super::*;
 
-const EFFECTS: [&str; 30] = [
-    "off",
-    "static",
-    "colorpulse",
-    "colorshift",
-    "colorwarp",
-    "gradient",
-    "flow",
-    "cpu-temperature",
-    "gpu-temperature",
-    "liquid-temperature",
-    "probe-temperature",
-    "rainbow",
-    "spiralrainbow",
-    "pastelrainbow",
-    "pastelspiralrainbow",
-    "watercolor",
-    "circle",
-    "circleshift",
-    "spinner",
-    "wave",
-    "marquee",
-    "rotator",
-    "sequential",
-    "rotarystack",
-    "storm",
-    "flickering",
-    "nebula",
-    "arc",
-    "rain",
-    "visor",
-];
-
 fn config(effect: &str) -> EffectConfig {
     EffectConfig {
         effect: effect.into(),
@@ -48,7 +15,7 @@ fn config(effect: &str) -> EffectConfig {
 
 /// With as many of the colors as the effect takes.
 fn colored(effect: &str, start: Rgb, end: Rgb) -> EffectConfig {
-    let count = defaults(effect).unwrap().2.len();
+    let count = defaults(effect).unwrap().3.len();
     EffectConfig {
         colors: [start, end][..count].to_vec(),
         ..config(effect)
@@ -275,7 +242,7 @@ fn flow_moves_the_gradient_towards_the_last_led() {
 
 #[test]
 fn brightness_zero_is_dark() {
-    for effect in EFFECTS {
+    for effect in names() {
         let dark = EffectConfig {
             brightness: Some(0),
             ..config(effect)
@@ -340,7 +307,7 @@ proptest! {
 
     #[test]
     fn nothing_panics(
-        effect in prop::sample::select(&EFFECTS[..]),
+        effect in prop::sample::select(names().collect::<Vec<_>>()),
         speed in prop_oneof![any::<f64>(), -1.0..12.0, Just(0.0)],
         brightness: u8,
         counts in prop::collection::vec(0usize..=300, 1..4),
