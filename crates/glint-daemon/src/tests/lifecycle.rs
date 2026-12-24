@@ -231,6 +231,7 @@ fn release_names_what_it_cannot_release() {
     assert_eq!(rig.calls("toy-hub"), 0);
 }
 
+#[cfg(unix)]
 #[test]
 fn the_configuration_must_belong_to_the_owner() {
     use std::os::unix::fs::PermissionsExt;
@@ -242,7 +243,7 @@ fn the_configuration_must_belong_to_the_owner() {
     fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
     let mut system = rig.system();
     assert_eq!(system.read_config().unwrap().devices.len(), 5);
-    system.owner += 1;
+    system.protected = Box::new(|_| Ok(false));
     assert!(system.read_config().is_err());
     fs::remove_file(path).unwrap();
     assert!(system.read_config().unwrap().devices.is_empty());

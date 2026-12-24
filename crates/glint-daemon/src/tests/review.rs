@@ -1,16 +1,12 @@
 //! Mistakes that a review found.
 
 use std::fs;
-use std::io::Write;
-use std::os::unix::net::UnixListener;
 use std::time::{Duration, Instant};
 
 use glint_client::types::{Look, Screen, State};
 use glint_core::session::Markers;
 
 use super::rig::{CONFIG, Rig};
-use crate::cooling::Cooling;
-use crate::mailbox::Mode;
 
 const SECOND: Duration = Duration::from_secs(1);
 
@@ -51,6 +47,7 @@ fn a_second_start_looks_the_device_up_again() {
     );
 }
 
+#[cfg(unix)]
 #[test]
 fn a_reload_gives_another_chance() {
     let rig = Rig::new(&["toy-hub"]);
@@ -65,8 +62,14 @@ fn a_reload_gives_another_chance() {
 }
 
 /// A control step that is reading a slow sensor while the computer sleeps and wakes.
+#[cfg(unix)]
 #[test]
 fn speeds_from_before_a_sleep_are_dropped() {
+    use std::io::Write;
+
+    use crate::cooling::Cooling;
+    use crate::mailbox::Mode;
+
     let rig = Rig::new(&["toy-hub"]);
     rig.configure(
         r#"
@@ -107,8 +110,11 @@ cooling.fan.curve = { curve = [[20, 30], [40, 70]], sources = [{ device = { devi
     assert_eq!(d[&1], 100, "coolant at 70 C, never read since the wake-up");
 }
 
+#[cfg(unix)]
 #[test]
 fn special_files_are_not_even_opened() {
+    use std::os::unix::net::UnixListener;
+
     let rig = Rig::new(&[]);
     let bench = rig.bench();
     let path = rig.path("sock");
@@ -190,7 +196,9 @@ fn names_of_copies_tell_nothing() {
             .set(picture(&path), &bench.shared.board)
             .unwrap();
         let copy = bench.shared.scene.look().screens[0].picture.clone();
-        copy.unwrap().rsplit('/').next().unwrap().to_string()
+        std::path::PathBuf::from(copy.unwrap())
+            .file_name()
+            .map(ToOwned::to_owned)
     };
     assert_ne!(name(&a), name(&b));
 }
@@ -211,6 +219,7 @@ fn picture(path: &std::path::Path) -> Look {
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn files_of_the_kernel_are_refused() {
     let rig = Rig::new(&[]);
@@ -229,6 +238,7 @@ fn files_of_the_kernel_are_refused() {
 }
 
 /// Needs root, a user namespace is enough: `unshare --map-auto --map-root-user <test> --ignored`.
+#[cfg(unix)]
 #[test]
 #[ignore]
 fn pictures_are_read_with_the_rights_of_the_client() {

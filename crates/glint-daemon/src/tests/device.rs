@@ -298,6 +298,7 @@ fn devices_that_are_not_enabled_are_not_opened() {
     assert_eq!(rig.hardware("toy-hub").mode, 1);
 }
 
+#[cfg(unix)]
 #[test]
 fn nothing_starts_beside_another_tool() {
     let rig = Rig::new(&["toy-hub"]);

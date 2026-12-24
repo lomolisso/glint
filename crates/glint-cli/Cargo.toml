@@ -19,6 +19,7 @@ path = "src/main.rs"
 anyhow.workspace = true
 clap.workspace = true
 glint-client.workspace = true
+glint-cooling.workspace = true
 glint-core.workspace = true
 glint-daemon.workspace = true
 glint-drivers.workspace = true

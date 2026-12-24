@@ -20,9 +20,8 @@ use glint_core::{CoolingChannel, DeviceError, Info, Rgb, Role, TransportError};
 use crate::board::{PanelInfo, SensorReading};
 use crate::config::{Config, DeviceConfig};
 use crate::mailbox::{Mail, Mailbox, Mode, Picture, Stats};
-use crate::owner;
-use crate::panels;
 use crate::shared::Shared;
+use crate::sys;
 
 /// The thread looks at everything at least this often, so it also bounds how late the duty
 /// deadline is noticed.
@@ -35,20 +34,6 @@ const START_ATTEMPTS: u32 = 3;
 /// A device with cooling goes on without lights after this many failed frames in a row.
 const LIGHT_ATTEMPTS: u32 = 3;
 const LIGHT_RETRY: Duration = Duration::from_secs(1);
-
-/// Shortest time between two frames.
-pub fn frame_gap(protocol: &str) -> Duration {
-    let per_second = match protocol {
-        // One module takes two blocks on a slow bus that all modules share.
-        "corsair-ddr5" => 15,
-        // The driver pauses for 52 ms per frame.
-        "msi-mystic-185" => 18,
-        // A full frame takes about 20 packets, and the driver of the card keeps a core busy for each.
-        "gigabyte-gpu" => 5,
-        _ => 30,
-    };
-    Duration::from_secs(1) / per_second
-}
 
 /// A found device with its data file. It keeps its name for the life of the daemon.
 pub struct Member {
@@ -240,7 +225,7 @@ impl Unit {
     fn new(shared: Arc<Shared>, markers: Markers, member: Member, now: Instant) -> Self {
         Self {
             config: shared.device_config(&member.name),
-            frame_gap: frame_gap(&member.entry.info.protocol),
+            frame_gap: member.entry.driver.frame_gap(),
             shared,
             markers,
             member,
@@ -333,7 +318,7 @@ impl Unit {
         if self.config.enabled == Some(false) {
             return self.publish(|d| d.state = State::Disabled);
         }
-        if let Some(tool) = owner::other_tool(&self.shared.system.proc) {
+        if let Some(tool) = sys::other_tool(&self.shared.system.proc) {
             let error = format!(
                 "{tool} is running, stop it and run {}",
                 glint_client::as_admin("glint reload")
@@ -408,7 +393,7 @@ impl Unit {
         let spec = session.panel().ok().flatten().map(|p| p.spec());
         let panel = spec.map(|spec| PanelInfo {
             spec,
-            card: panels::card(&self.shared.system.sys, &self.member.found),
+            card: sys::card(&self.shared.system.sys, &self.member.found),
         });
         let channels = session.channels().to_vec();
         tracing::info!(firmware = info.firmware, "under control");

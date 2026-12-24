@@ -2,7 +2,7 @@ use std::fmt::Write;
 
 use glint_core::ReleaseKind;
 use glint_core::bus::Found;
-use glint_core::data::{Detected, Verification};
+use glint_core::data::Detected;
 
 use crate::table::table;
 
@@ -57,8 +57,8 @@ fn row(device: &Detected) -> [String; 5] {
         name,
         entry.info.name.clone(),
         origin.into(),
-        verification(entry.info.verification).into(),
-        release(entry.driver.release).into(),
+        entry.info.verification.as_str().into(),
+        entry.driver.release.as_str().into(),
     ]
 }
 
@@ -80,22 +80,6 @@ fn model(found: &Found) -> String {
             format!("{:04x}:{:04x} {adapter}", pci.vendor, pci.device)
         }
         Found::Memory { part, .. } => format!("memory module {part}"),
-    }
-}
-
-pub fn verification(verification: Verification) -> &'static str {
-    match verification {
-        Verification::Hardware => "hardware",
-        Verification::Community => "community",
-        Verification::Unverified => "unverified",
-    }
-}
-
-fn release(kind: ReleaseKind) -> &'static str {
-    match kind {
-        ReleaseKind::Command => "command",
-        ReleaseKind::Snapshot => "snapshot",
-        ReleaseKind::None => "none",
     }
 }
 

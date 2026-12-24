@@ -101,15 +101,9 @@ fn release_one(
 /// A HID node belongs to one device. Of two equal ones, the name can be the other's after a
 /// replug, such as `hub` instead of `hub-2`.
 fn is_same(detected: &Detected<'_>, name: &str) -> bool {
-    let Some(entry) = detected.entry else {
-        return false;
-    };
-    let copy = |rest: &str| {
-        let number = rest.strip_prefix('-');
-        rest.is_empty() || number.is_some_and(|n| n.bytes().all(|b| b.is_ascii_digit()))
-    };
     let hid = matches!(detected.found, Found::Hid { .. });
-    detected.name == name || (hid && name.strip_prefix(&entry.info.id).is_some_and(copy))
+    let entry = detected.entry;
+    entry.is_some_and(|entry| detected.name == name || (hid && entry.gives_name(name)))
 }
 
 fn can_be_released(marker: &Marker) -> bool {

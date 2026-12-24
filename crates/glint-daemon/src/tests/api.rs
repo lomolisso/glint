@@ -1,7 +1,6 @@
 //! The API over its real socket.
 
 use std::io::BufReader;
-use std::os::unix::net::UnixStream;
 
 use glint_client::types::{Look, State};
 use glint_client::wire::{self, Call, Reply};
@@ -9,6 +8,7 @@ use serde_json::{Value, json};
 
 use super::rig::{Rig, eventually};
 use crate::daemon::Daemon;
+use crate::sys::UnixStream;
 
 struct Client(BufReader<UnixStream>);
 
@@ -160,6 +160,7 @@ fn errors_have_names_and_frames_end_with_the_connection() {
     });
 }
 
+#[cfg(unix)]
 #[test]
 fn others_cannot_open_the_socket() {
     use std::os::unix::fs::PermissionsExt;

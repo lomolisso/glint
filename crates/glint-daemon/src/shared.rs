@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Condvar, Mutex};
@@ -12,7 +12,7 @@ use anyhow::{Context, Result, bail};
 use glint_client::types::State;
 use glint_core::TransportError;
 use glint_core::bus::Found;
-use glint_core::data::{self, Catalog};
+use glint_core::data::{self, Catalog, DataError};
 use glint_core::device::PanelStats;
 use glint_core::discovery;
 use glint_core::transport::{self, I2cAddress, Io};
@@ -23,13 +23,25 @@ use crate::lock;
 use crate::look::Scene;
 use crate::mailbox::{Mailbox, Mode};
 use crate::panels::Cards;
+use crate::sys;
 
 /// How long clients wait for all devices to change hands.
 const CHANGE_TIME: Duration = Duration::from_secs(10);
 
 type Discover = dyn Fn() -> io::Result<Vec<Found>> + Send + Sync;
 type Open = dyn Fn(&Found, Option<I2cAddress>) -> Result<Io, TransportError> + Send + Sync;
+pub type Protected = dyn Fn(&Path) -> Result<bool, String> + Send + Sync;
 type Card = dyn Fn(&str) -> Result<PanelStats, String> + Send + Sync;
+
+/// The shipped and local data files, and what is wrong with the local ones that were skipped.
+pub fn catalog() -> Result<(Catalog, Vec<DataError>)> {
+    let mut catalog = glint_drivers::catalog().map_err(|errors| {
+        let errors: Vec<_> = errors.iter().map(ToString::to_string).collect();
+        anyhow::anyhow!("shipped data files: {}", errors.join("\n"))
+    })?;
+    let skipped = catalog.add_local(&sys::paths().devices, 0);
+    Ok((catalog, skipped))
+}
 
 /// The computer as the daemon sees it.
 pub struct System {
@@ -39,8 +51,8 @@ pub struct System {
     pub run: PathBuf,
     pub sys: PathBuf,
     pub proc: PathBuf,
-    /// Who must own the configuration.
-    pub owner: u32,
+    /// Whether only an administrator can change the configuration.
+    pub protected: Box<Protected>,
     pub catalog: Catalog,
     pub discover: Box<Discover>,
     pub open: Box<Open>,
@@ -49,51 +61,22 @@ pub struct System {
 }
 
 impl System {
-    #[cfg(unix)]
     pub fn real() -> Result<Self> {
-        let mut catalog = glint_drivers::catalog().map_err(|errors| {
-            let errors: Vec<_> = errors.iter().map(ToString::to_string).collect();
-            anyhow::anyhow!("shipped data files: {}", errors.join("\n"))
-        })?;
-        for error in catalog.add_local("/etc/glint/devices".as_ref(), 0) {
+        let paths = sys::paths();
+        let (catalog, skipped) = catalog()?;
+        for error in skipped {
             tracing::error!("local data file skipped: {error}");
         }
-        let cards = Cards::default();
+        let (cards, sysfs) = (Cards::default(), paths.sys.clone());
         Ok(Self {
-            config: "/etc/glint/config.toml".into(),
-            state: "/var/lib/glint".into(),
-            run: "/run/glint".into(),
-            sys: "/sys".into(),
-            proc: "/proc".into(),
-            owner: 0,
+            config: paths.config,
+            state: paths.state,
+            run: paths.run,
+            sys: paths.sys,
+            proc: paths.proc,
+            protected: Box::new(|file| data::protected(file, 0)),
             catalog,
-            discover: Box::new(|| discovery::discover("/sys".as_ref(), discovery::UDEV.as_ref())),
-            open: Box::new(transport::open),
-            card: Box::new(move |card| cards.read(card)),
-        })
-    }
-
-    /// Everything below `C:\ProgramData\glint`. Windows has no sysfs and no procfs.
-    #[cfg(windows)]
-    pub fn real() -> Result<Self> {
-        let base = crate::windows::base();
-        let mut catalog = glint_drivers::catalog().map_err(|errors| {
-            let errors: Vec<_> = errors.iter().map(ToString::to_string).collect();
-            anyhow::anyhow!("shipped data files: {}", errors.join("\n"))
-        })?;
-        for error in catalog.add_local(&base.join("devices"), 0) {
-            tracing::error!("local data file skipped: {error}");
-        }
-        let cards = Cards::default();
-        Ok(Self {
-            config: base.join("config.toml"),
-            state: base.join("state"),
-            run: base.join("run"),
-            sys: PathBuf::new(),
-            proc: PathBuf::new(),
-            owner: 0,
-            catalog,
-            discover: Box::new(|| discovery::discover("".as_ref(), discovery::UDEV.as_ref())),
+            discover: Box::new(move || discovery::discover(&sysfs, discovery::UDEV.as_ref())),
             open: Box::new(transport::open),
             card: Box::new(move |card| cards.read(card)),
         })
@@ -110,7 +93,7 @@ impl System {
             }
             info => info.with_context(|| format!("{name}"))?,
         };
-        let safe = data::protected(path, self.owner).map_err(|e| anyhow::anyhow!("{name}: {e}"))?;
+        let safe = (self.protected)(path).map_err(|e| anyhow::anyhow!("{name}: {e}"))?;
         if !safe {
             bail!("{name} must be writable by {} only", data::ADMIN);
         }

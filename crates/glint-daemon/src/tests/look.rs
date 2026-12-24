@@ -7,7 +7,6 @@ use glint_client::types::{
     Gauge, Light, Look, Orbit, Overlay, Panel, Screen, Segment, SensorRef, State,
 };
 use glint_core::Rgb;
-use glint_core::device::PanelStats;
 
 use super::rig::{Bench, Rig};
 use crate::lights::Lights;
@@ -331,6 +330,13 @@ fn mistakes_in_gauges_are_errors() {
     }
 }
 
+#[cfg(unix)]
+fn fifo(rig: &Rig) -> std::path::PathBuf {
+    let pipe = rig.path("pipe");
+    nix::unistd::mkfifo(&pipe, nix::sys::stat::Mode::S_IRWXU).unwrap();
+    pipe
+}
+
 #[test]
 fn mistakes_change_nothing() {
     let rig = Rig::new(&["toy-hub", "toy-screen"]);
@@ -340,8 +346,6 @@ fn mistakes_change_nothing() {
     scene.set(good.clone(), &bench.shared.board).unwrap();
 
     fs::write(rig.path("secret"), "password").unwrap();
-    let pipe = rig.path("pipe");
-    nix::unistd::mkfifo(&pipe, nix::sys::stat::Mode::S_IRWXU).unwrap();
     let mut no_screen = picture("/x");
     let dot = rig.path("dot.png");
     fs::write(&dot, RED_DOT).unwrap();
@@ -352,7 +356,8 @@ fn mistakes_change_nothing() {
         device: "toy-hub".into(),
         sensor: "coolant".into(),
     });
-    for (look, problem) in [
+    #[cfg_attr(windows, expect(unused_mut, reason = "more cases follow on Linux"))]
+    let mut cases = vec![
         (lights(light("nope", &[], &[])), "unknown name"),
         (lights(light("static", &["red"], &[])), "not a color"),
         (
@@ -362,14 +367,18 @@ fn mistakes_change_nothing() {
         (lights(sensor), "takes no sensor"),
         (no_screen, "no screen"),
         (picture("relative.png"), "absolute"),
-        (picture(&rig.dir.path().to_string_lossy()), "regular file"),
-        (picture(&pipe.to_string_lossy()), "regular file"),
         (
             picture(&rig.path("secret").to_string_lossy()),
             "secret: The image format",
         ),
+    ];
+    #[cfg(unix)]
+    cases.extend([
+        (picture(&rig.dir.path().to_string_lossy()), "regular file"),
+        (picture(&fifo(&rig).to_string_lossy()), "regular file"),
         (picture("/nonexistent.png"), "No such file"),
-    ] {
+    ]);
+    for (look, problem) in cases {
         let error = scene.set(look, &bench.shared.board).unwrap_err();
         assert!(error.contains(problem), "{problem}: {error}");
         assert!(!error.contains("password"), "{error}");
@@ -394,8 +403,11 @@ fn panel() -> Panel {
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn a_panel_gets_the_values_of_its_card() {
+    use glint_core::device::PanelStats;
+
     let rig = Rig::new(&["toy-panel"]);
     rig.insert_card("toy-panel");
     let (mut bench, _) = started(&rig);
@@ -445,6 +457,7 @@ fn a_panel_gets_the_values_of_its_card() {
     assert_eq!(hardware.stats.len(), 3, "a dark panel needs no values");
 }
 
+#[cfg(unix)]
 #[test]
 fn a_failed_panel_is_left_alone() {
     let mut rig = Rig::new(&["toy-panel"]);
@@ -499,6 +512,7 @@ fn mistakes_in_a_panel_are_errors() {
     assert!(error.unwrap_err().contains("twice"));
 }
 
+#[cfg(unix)]
 #[test]
 fn a_picture_is_stored_while_values_wait() {
     let rig = Rig::new(&["toy-panel", "toy-light"]);

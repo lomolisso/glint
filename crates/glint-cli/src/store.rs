@@ -9,12 +9,6 @@ use anyhow::{Context, Result, bail};
 use glint_client::Client;
 use glint_client::types::State;
 
-/// Restarts the daemon.
-#[cfg(unix)]
-const RESTART: &str = "`sudo systemctl restart glintd`";
-#[cfg(windows)]
-const RESTART: &str = "`sc.exe stop glintd` and `sc.exe start glintd` as administrator";
-
 pub fn confirm(
     device: &str,
     input: &mut impl BufRead,
@@ -47,7 +41,8 @@ pub fn run(client: &mut Client, device: &str, file: &Path) -> Result<()> {
             let error = status.error.as_deref().unwrap_or("glint gave it back");
             bail!(
                 "the picture is incomplete: {error}\n\
-                 Wait a minute, run {RESTART} and store it again."
+                 Wait a minute, run {} and store it again.",
+                crate::sys::RESTART
             );
         }
         let Some(percent) = status.storing else {

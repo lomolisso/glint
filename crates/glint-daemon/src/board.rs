@@ -7,10 +7,10 @@ use std::time::{Duration, Instant};
 
 use glint_client::types::{self, State};
 use glint_core::bus::Found;
-use glint_core::data::{Detected, Verification};
+use glint_core::data::Detected;
 use glint_core::device::{PanelSpec, SensorInfo};
 use glint_core::types::READING_MAX_AGE;
-use glint_core::{Celsius, CoolingChannel, ReleaseKind};
+use glint_core::{Celsius, CoolingChannel};
 
 use crate::lock;
 use crate::mailbox::Mailbox;
@@ -68,16 +68,6 @@ impl Status {
             Some(_) => State::Released,
             None => State::Unsupported,
         };
-        let verification = entry.map(|e| match e.info.verification {
-            Verification::Hardware => "hardware",
-            Verification::Community => "community",
-            Verification::Unverified => "unverified",
-        });
-        let release = entry.map(|e| match e.driver.release {
-            ReleaseKind::Command => "command",
-            ReleaseKind::Snapshot => "snapshot",
-            ReleaseKind::None => "none",
-        });
         Self {
             device: types::Device {
                 name: detected.name.clone(),
@@ -85,8 +75,8 @@ impl Status {
                 state,
                 error: None,
                 risk: entry.and_then(|e| e.driver.risk).map(String::from),
-                verification: verification.map(String::from),
-                release: release.map(String::from),
+                verification: entry.map(|e| e.info.verification.as_str().into()),
+                release: entry.map(|e| e.driver.release.as_str().into()),
                 firmware: None,
                 zones: Vec::new(),
                 channels: Vec::new(),
@@ -98,9 +88,7 @@ impl Status {
             channels: Vec::new(),
             readings: Vec::new(),
             panel: None,
-            frame_gap: entry.map_or(Duration::ZERO, |e| {
-                crate::device::frame_gap(&e.info.protocol)
-            }),
+            frame_gap: entry.map_or(Duration::ZERO, |e| e.driver.frame_gap()),
             mailbox,
         }
     }

@@ -1,6 +1,7 @@
 use std::fmt::{Display, Write};
 
 use glint_client::types::{Channel, Device, Role, State};
+use glint_daemon::sys::paths;
 
 use crate::table::table;
 
@@ -44,13 +45,13 @@ pub fn text(devices: &[Device]) -> String {
     if devices.iter().flat_map(|d| &d.channels).any(|c| c.asked) {
         text += &format!(
             "\npump?: counts as a pump until {} says what is connected.\n",
-            crate::CONFIG
+            paths().config.display()
         );
     }
     if devices.iter().any(|d| d.state == State::Disabled) {
         text += &format!(
             "\nDisabled devices get no data. Enable them in {}, then run {}.\n",
-            crate::CONFIG,
+            paths().config.display(),
             glint_client::as_admin("glint reload")
         );
     }

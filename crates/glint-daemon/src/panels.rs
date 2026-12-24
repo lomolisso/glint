@@ -7,7 +7,6 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use glint_core::bus::Found;
 use glint_core::device::{PanelStats, Upload};
 use glint_core::{DeviceError, Frame};
 use glint_effects::screen::Clip;
@@ -15,8 +14,8 @@ use nvml_wrapper::enum_wrappers::device::{Clock, TemperatureSensor};
 use nvml_wrapper::{Device, Nvml};
 
 use crate::lock;
-use crate::look::User;
 use crate::shared::Shared;
+use crate::sys::User;
 
 /// As often as the software of the vendor.
 const PERIOD: Duration = Duration::from_secs(1);
@@ -115,21 +114,6 @@ fn encode(clip: &Clip, encode: Encode) -> Result<Upload, String> {
     let total: Duration = clip.frames().iter().map(|(_, delay)| *delay).sum();
     let delay = total / u32::try_from(frames.len().max(1)).unwrap_or(u32::MAX);
     encode(&frames, delay).map_err(|e| e.to_string())
-}
-
-/// The PCI address of the graphics card behind an I2C node, such as `0000:01:00.0`.
-#[cfg(unix)]
-pub fn card(sys: &Path, found: &Found) -> Option<String> {
-    let bus = found.node().file_name()?;
-    let adapter = sys.join("class/i2c-dev").join(bus).join("device");
-    let adapter = adapter.canonicalize().ok()?;
-    Some(adapter.parent()?.file_name()?.to_str()?.into())
-}
-
-/// The PCI address of the graphics card behind an NVAPI node, which names it.
-#[cfg(windows)]
-pub fn card(_: &Path, found: &Found) -> Option<String> {
-    glint_core::windows::nvapi::parse_node(found.node()).map(|(card, _)| card)
 }
 
 /// Reads NVIDIA cards by PCI address.

@@ -3,41 +3,20 @@ mod scan;
 mod setup;
 mod status;
 mod store;
+mod sys;
 mod table;
 
 use std::fs;
 use std::io::{self, IsTerminal, Write};
-#[cfg(unix)]
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result, anyhow, bail, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use clap::{Args, Parser, Subcommand};
 use glint_client::Client;
 use glint_core::data::Catalog;
 use glint_core::discovery::{UDEV, discover};
+use glint_daemon::sys::paths;
 use tracing_subscriber::EnvFilter;
-
-#[cfg(unix)]
-const CONFIG: &str = "/etc/glint/config.toml";
-#[cfg(unix)]
-const LOCAL_DEVICES: &str = "/etc/glint/devices";
-#[cfg(windows)]
-const CONFIG: &str = r"C:\ProgramData\glint\config.toml";
-#[cfg(windows)]
-const LOCAL_DEVICES: &str = r"C:\ProgramData\glint\devices";
-
-/// How to start the daemon.
-#[cfg(unix)]
-const START: &str = "`sudo systemctl enable --now glintd`";
-#[cfg(windows)]
-const START: &str = "`sc.exe start glintd` as administrator";
-
-/// Who may write the configuration.
-#[cfg(unix)]
-const ROOT: &str = "root";
-#[cfg(windows)]
-const ROOT: &str = "an administrator";
 
 #[derive(Parser)]
 #[command(
@@ -93,7 +72,7 @@ enum Command {
     /// Ask which devices to use and write a first configuration
     Setup {
         /// The file to write. An existing one is never changed
-        #[arg(long, value_name = "FILE", default_value = CONFIG)]
+        #[arg(long, value_name = "FILE", default_value_os_t = paths().config)]
         config: PathBuf,
         #[command(flatten)]
         system: System,
@@ -203,12 +182,10 @@ fn run(command: Command) -> Result<()> {
 
 /// Shipped and local data files, the same as in the daemon.
 fn catalog() -> Result<Catalog> {
-    let mut catalog = glint_drivers::catalog().map_err(|errors| {
-        let lines: Vec<_> = errors.iter().map(ToString::to_string).collect();
-        anyhow!("broken data files in this build:\n{}", lines.join("\n"))
-    })?;
-    for error in catalog.add_local(Path::new(LOCAL_DEVICES), 0) {
-        eprintln!("Ignored {LOCAL_DEVICES}/{error}");
+    let (catalog, skipped) = glint_daemon::shared::catalog()?;
+    let folder = paths().devices;
+    for error in skipped {
+        eprintln!("Ignored {}", folder.join(error.to_string()).display());
     }
     Ok(catalog)
 }
@@ -251,10 +228,11 @@ fn run_setup(config: &Path, machine: &setup::Machine) -> Result<()> {
     }
     // Questions go to stderr, so that the result can be redirected.
     let text = setup::ask(machine, &mut io::stdin().lock(), &mut io::stderr())?;
-    match create(config, &text) {
+    match sys::create(config, &text) {
         Ok(()) => eprintln!(
-            "\nWrote {}.\nStart glint with {START}, or run {} if it runs already.",
+            "\nWrote {}.\nStart glint with {}, or run {} if it runs already.",
             config.display(),
+            sys::START,
             glint_client::as_admin("glint reload")
         ),
         Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
@@ -272,43 +250,12 @@ fn run_setup(config: &Path, machine: &setup::Machine) -> Result<()> {
             bail!(
                 "cannot write {}: {e}\nSave the text above there as {}, or run {}.",
                 config.display(),
-                ROOT,
+                sys::ADMIN,
                 glint_client::as_admin("glint setup")
             );
         }
     }
     Ok(())
-}
-
-/// Fails if the file exists, also if it appeared a moment ago.
-#[cfg(unix)]
-fn create(path: &Path, text: &str) -> io::Result<()> {
-    if let Some(dir) = path.parent() {
-        fs::create_dir_all(dir)?;
-    }
-    // The daemon refuses a file that others can write, whatever the umask allows.
-    let mut options = fs::File::options();
-    let mut file = options
-        .write(true)
-        .create_new(true)
-        .mode(0o644)
-        .open(path)?;
-    file.set_permissions(fs::Permissions::from_mode(0o644))?;
-    file.write_all(text.as_bytes())
-}
-
-/// Fails if the file exists, also if it appeared a moment ago. The file gets the rights of
-/// `C:\ProgramData\glint`, which only administrators may change.
-#[cfg(windows)]
-fn create(path: &Path, text: &str) -> io::Result<()> {
-    if let Some(dir) = path.parent() {
-        fs::create_dir_all(dir)?;
-    }
-    let mut file = fs::File::options()
-        .write(true)
-        .create_new(true)
-        .open(path)?;
-    file.write_all(text.as_bytes())
 }
 
 /// Names come from devices, so nothing in them may control the terminal.

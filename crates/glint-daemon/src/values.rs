@@ -1,15 +1,14 @@
 //! Values that effects and gauges follow.
 
-#[cfg(unix)]
-use std::fs;
 use std::time::Instant;
 
 use glint_client::types::Role;
-use glint_cooling::source::{Reader, SourceId};
-use glint_core::{Celsius, TempKind};
+use glint_cooling::source::{self, Reader, SourceId};
+use glint_core::Celsius;
 
 use crate::board::Status;
 use crate::look::{Heat, Source};
+use crate::sys;
 
 /// Reads the values of one pass.
 pub struct Values<'a> {
@@ -55,17 +54,7 @@ impl Values<'_> {
                 .filter_map(|r| r.fresh(self.now))
                 .max_by(|a, b| a.get().total_cmp(&b.get())),
             Heat::Gpu => self.reader.read(&SourceId::Nvidia { index: 0 }).ok(),
-            // Intel and AMD.
-            Heat::Cpu => [("coretemp", "Package id 0"), ("k10temp", "Tctl")]
-                .into_iter()
-                .find_map(|(driver, label)| {
-                    let source = SourceId::Hwmon {
-                        driver: driver.into(),
-                        label: label.into(),
-                        kind: TempKind::Cpu,
-                    };
-                    self.reader.read(&source).ok()
-                }),
+            Heat::Cpu => source::processors().find_map(|source| self.reader.read(&source).ok()),
         }
     }
 }
@@ -78,26 +67,8 @@ pub struct CpuLoad {
 }
 
 impl CpuLoad {
-    #[cfg(unix)]
     pub fn read(&mut self) -> Option<f64> {
-        self.update(&fs::read_to_string("/proc/stat").ok()?)
-    }
-
-    #[cfg(windows)]
-    pub fn read(&mut self) -> Option<f64> {
-        self.step(crate::windows::cpu_times()?)
-    }
-
-    #[cfg(any(unix, test))]
-    fn update(&mut self, stat: &str) -> Option<f64> {
-        let times = stat.lines().next()?.strip_prefix("cpu ")?;
-        let times = times.split_whitespace().map(str::parse);
-        // The fields after these are part of the first two.
-        let times: Vec<u64> = times.take(8).collect::<Result<_, _>>().ok()?;
-        let all: u64 = times.iter().sum();
-        // Idle, and waiting for a disk.
-        let busy = all - times.get(3)? - times.get(4)?;
-        self.step((busy, all))
+        self.step(sys::cpu_times()?)
     }
 
     fn step(&mut self, (busy, all): (u64, u64)) -> Option<f64> {
@@ -114,11 +85,8 @@ mod tests {
     #[test]
     fn the_load_is_the_busy_part_since_the_last_call() {
         let mut load = CpuLoad::default();
-        assert_eq!(load.update("cpu  10 0 10 70 10 0 0 0 5 0\ncpu0 1"), None);
-        let next = "cpu  30 0 15 130 20 0 5 0 25 0\n";
-        assert_eq!(load.update(next), Some(30.0));
-        assert_eq!(load.update(next), None, "no time passed");
-        assert_eq!(load.update("intr 1 2 3"), None);
-        assert_eq!(load.update("cpu  1 2"), None);
+        assert_eq!(load.step((20, 100)), None);
+        assert_eq!(load.step((50, 200)), Some(30.0));
+        assert_eq!(load.step((50, 200)), None, "no time passed");
     }
 }

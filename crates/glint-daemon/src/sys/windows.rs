@@ -6,13 +6,15 @@ use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io;
 use std::os::windows::io::AsRawSocket;
-use std::path::{Component, Path, Prefix};
+use std::path::{Component, Path, PathBuf, Prefix};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use anyhow::{Context, Result};
-use glint_core::windows::{program_data, security, system};
+use glint_core::bus::Found;
+pub use glint_core::windows::system::cpu_times;
+use glint_core::windows::{nvapi, program_data, security, system};
 use tracing_subscriber::EnvFilter;
 pub use uds_windows::{UnixListener, UnixStream};
 use windows_service::service::{
@@ -25,20 +27,34 @@ use windows_sys::Win32::System::Console::{
     CTRL_BREAK_EVENT, CTRL_C_EVENT, CTRL_CLOSE_EVENT, SetConsoleCtrlHandler,
 };
 
+use super::Paths;
 use crate::daemon::Daemon;
 use crate::mailbox::Mode;
 use crate::shared::{Event, Shared, System};
 
 /// The name of the service, as the installer registers it.
-pub const SERVICE: &str = "glintd";
+const SERVICE: &str = "glintd";
 /// A log larger than this is moved aside when the daemon starts.
 const MAX_LOG: u64 = 4 << 20;
 /// Windows started the program, but not as a service.
 const NOT_A_SERVICE: i32 = 1063;
 
 /// `C:\ProgramData\glint`.
-pub fn base() -> std::path::PathBuf {
+fn base() -> PathBuf {
     program_data().join("glint")
+}
+
+/// Everything is in one folder. Windows has no sysfs and no procfs.
+pub fn paths() -> Paths {
+    let base = base();
+    Paths {
+        config: base.join("config.toml"),
+        devices: base.join("devices"),
+        state: base.join("state"),
+        run: base.join("run"),
+        sys: PathBuf::new(),
+        proc: PathBuf::new(),
+    }
 }
 
 /// Programs that drive the same devices, by the name of their file, in lower case.
@@ -51,16 +67,21 @@ const OTHER_TOOLS: [&str; 5] = [
 ];
 
 /// The name of another running tool for the same devices.
-pub fn other_tool() -> Option<String> {
+pub fn other_tool(_: &Path) -> Option<String> {
     let processes = system::processes();
     processes
         .into_iter()
         .find(|name| OTHER_TOOLS.contains(&name.to_lowercase().as_str()))
 }
 
-/// Busy and whole processor time since the start of the computer.
-pub fn cpu_times() -> Option<(u64, u64)> {
-    system::cpu_times()
+/// The PCI address of the graphics card behind an NVAPI node, which names it.
+pub fn card(_: &Path, found: &Found) -> Option<String> {
+    nvapi::parse_node(found.node()).map(|(card, _)| card)
+}
+
+/// Creates a folder. The installer gives `C:\ProgramData\glint` to SYSTEM and administrators only.
+pub fn private_folder(path: &Path) -> io::Result<()> {
+    fs::create_dir_all(path)
 }
 
 /// The user behind a connection. Pictures are read with their rights.
@@ -95,7 +116,6 @@ impl User {
 /// Only plain files on a drive: no device paths such as `\\.\PhysicalDrive0`, and no shares,
 /// which would send the user's credentials elsewhere.
 fn read_picture(path: &Path) -> Result<Vec<u8>, String> {
-    use std::io::Read;
     let on_drive = matches!(
         path.components().next(),
         Some(Component::Prefix(prefix)) if matches!(prefix.kind(), Prefix::Disk(_))
@@ -108,17 +128,7 @@ fn read_picture(path: &Path) -> Result<Vec<u8>, String> {
     if !info.is_file() {
         return Err("not a regular file".into());
     }
-    let mut picture = Vec::new();
-    file.take(crate::look::MAX_PICTURE + 1)
-        .read_to_end(&mut picture)
-        .map_err(|e| e.to_string())?;
-    if picture.len() as u64 > crate::look::MAX_PICTURE {
-        return Err(format!(
-            "larger than {} MiB",
-            crate::look::MAX_PICTURE >> 20
-        ));
-    }
-    Ok(picture)
+    super::read_all(file)
 }
 
 /// Creates the socket. Anyone may connect: the daemon itself turns away who is not allowed, with
@@ -145,9 +155,9 @@ pub fn identify(stream: &UnixStream) -> io::Result<(u32, User)> {
     Ok((number, User(peer)))
 }
 
-/// Wakes the server, so that it sees that the daemon stops.
-pub fn wake(socket: &Path) {
-    let _ = UnixStream::connect(socket);
+/// Not bound by the limits, see [`identify`].
+pub fn is_owner(user: u32) -> bool {
+    user == 0
 }
 
 /// Logs to `glintd.log`, or to stderr in a console, filtered by `GLINT_LOG`.

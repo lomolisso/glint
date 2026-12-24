@@ -408,6 +408,7 @@ dependencies = [
  "anyhow",
  "clap",
  "glint-client",
+ "glint-cooling",
  "glint-core",
  "glint-daemon",
  "glint-drivers",

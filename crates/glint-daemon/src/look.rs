@@ -2,16 +2,8 @@
 
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
-#[cfg(unix)]
-use std::fs::OpenOptions;
 use std::hash::{BuildHasher, RandomState};
 use std::io;
-#[cfg(unix)]
-use std::io::Read;
-#[cfg(unix)]
-use std::os::fd::AsRawFd;
-#[cfg(unix)]
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex};
@@ -24,15 +16,11 @@ use glint_effects::effect::{Effect, EffectConfig, Stop};
 use glint_effects::gauge::{Gauge, MAX_GAUGES};
 use glint_effects::layout::{Layout, Segment};
 use glint_effects::screen::Clip;
-#[cfg(unix)]
-use nix::fcntl::OFlag;
-#[cfg(unix)]
-use nix::sys::statfs::{self, fstatfs};
-#[cfg(unix)]
-use nix::unistd::{Gid, Uid, geteuid, setfsgid, setfsuid};
 
 use crate::board::{Board, Status};
 use crate::lock;
+pub use crate::sys::User;
+use crate::sys::private_folder;
 
 pub(crate) const MAX_PICTURE: u64 = 64 << 20;
 const MAX_SCREENS: usize = 16;
@@ -650,18 +638,6 @@ impl Store {
     }
 }
 
-#[cfg(unix)]
-fn private_folder(path: &Path) -> io::Result<()> {
-    let mut folder = fs::DirBuilder::new();
-    folder.recursive(true).mode(0o700).create(path)
-}
-
-/// The installer gives `C:\ProgramData\glint` to SYSTEM and administrators only.
-#[cfg(windows)]
-fn private_folder(path: &Path) -> io::Result<()> {
-    fs::create_dir_all(path)
-}
-
 /// Writes a file in one step, so a crash never leaves half of it. Creates its folder if needed.
 fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
     if let Some(folder) = path.parent() {
@@ -670,83 +646,6 @@ fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let new = path.with_extension("new");
     fs::write(&new, bytes)?;
     fs::rename(new, path)
-}
-
-/// Who asks for a look.
-#[cfg(windows)]
-pub use crate::windows::User;
-
-/// Who asks for a look.
-#[cfg(unix)]
-#[derive(Debug, Clone, Copy)]
-pub struct User {
-    pub uid: u32,
-    pub gid: u32,
-}
-
-#[cfg(unix)]
-impl User {
-    #[cfg(test)]
-    pub fn me() -> Self {
-        let (uid, gid) = (geteuid().as_raw(), nix::unistd::getegid().as_raw());
-        Self { uid, gid }
-    }
-
-    /// Reads a picture with the rights of the user, not with those of the daemon. Additional groups
-    /// of the user do not count.
-    pub fn read_picture(self, path: &Path) -> Result<Vec<u8>, String> {
-        if !geteuid().is_root() || self.uid == 0 {
-            return read_picture(path);
-        }
-        // Both calls change only the thread that makes them, so it ends right after.
-        let read = || {
-            setfsgid(Gid::from_raw(self.gid));
-            setfsuid(Uid::from_raw(self.uid));
-            // They report no failure, but return what was set before. This value is never valid.
-            if setfsuid(Uid::from_raw(u32::MAX)).as_raw() != self.uid {
-                return Err("the rights of the user cannot be taken".into());
-            }
-            read_picture(path)
-        };
-        std::thread::scope(|s| s.spawn(read).join())
-            .unwrap_or_else(|_| Err("the picture cannot be read".into()))
-    }
-}
-
-/// Opening some special files has effects, `/dev/watchdog` for example restarts the computer. So the
-/// path is looked up without opening it first.
-#[cfg(unix)]
-fn read_picture(path: &Path) -> Result<Vec<u8>, String> {
-    if !path.is_absolute() {
-        return Err("the path must be absolute".into());
-    }
-    let open = |path: &Path, flags: OFlag| {
-        let mut options = OpenOptions::new();
-        let options = options.read(true).custom_flags(flags.bits());
-        options.open(path).map_err(|e| e.to_string())
-    };
-    let place = open(path, OFlag::O_PATH)?;
-    let info = place.metadata().map_err(|e| e.to_string())?;
-    let same = PathBuf::from(format!("/proc/self/fd/{}", place.as_raw_fd()));
-    let system = fstatfs(&place).map_err(|e| e.to_string())?;
-    let special = [
-        statfs::PROC_SUPER_MAGIC,
-        statfs::SYSFS_MAGIC,
-        statfs::DEBUGFS_MAGIC,
-        statfs::TRACEFS_MAGIC,
-    ];
-    if !info.is_file() || special.contains(&system.filesystem_type()) {
-        return Err("not a regular file".into());
-    }
-    let file = open(&same, OFlag::O_NONBLOCK | OFlag::O_NOCTTY)?;
-    let mut picture = Vec::new();
-    file.take(MAX_PICTURE + 1)
-        .read_to_end(&mut picture)
-        .map_err(|e| e.to_string())?;
-    if picture.len() as u64 > MAX_PICTURE {
-        return Err(format!("larger than {} MiB", MAX_PICTURE >> 20));
-    }
-    Ok(picture)
 }
 
 #[cfg(test)]

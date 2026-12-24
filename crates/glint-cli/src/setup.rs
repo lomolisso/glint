@@ -1,40 +1,23 @@
 //! Asks what to enable and turns the answers into the text of a configuration.
 
 use std::fmt::Write as _;
-#[cfg(any(unix, test))]
-use std::fs;
 use std::io::{self, BufRead, Write};
 use std::path::Path;
 
+use glint_cooling::source::{self, Reader, SourceId};
 use glint_core::ReleaseKind;
 use glint_core::data::{self, Detected, Entry};
 use glint_drivers::corsair_hub;
-
-use crate::scan::verification;
-
-/// Sensors of the processor, as kernel driver and label.
-#[cfg(any(unix, test))]
-const CPU_SENSORS: [(&str, &str); 2] = [("coretemp", "Package id 0"), ("k10temp", "Tctl")];
 
 const COOLANT_CURVE: &str = "[[25, 30], [35, 60], [40, 100]]";
 /// A processor gets hot within a second, so this one starts later.
 const CPU_CURVE: &str = "[[50, 30], [70, 60], [85, 100]]";
 
-#[cfg(unix)]
-const HEADER: &str = "\
-# Written by `glint setup`. After a change, run `sudo glint reload`.
-# A channel without a cooling policy runs at 100 percent. For a constant speed, use `fixed = 80`.
-";
-#[cfg(windows)]
-const HEADER: &str = "\
-# Written by `glint setup`. After a change, run `glint reload` as administrator.
-# A channel without a cooling policy runs at 100 percent. For a constant speed, use `fixed = 80`.
-";
-
 pub struct Machine<'a> {
     /// Devices with a data file.
     devices: Vec<(&'a str, &'a Entry)>,
-    cpu: Option<(&'static str, &'static str)>,
+    /// The sensor of the processor, if glint can read it.
+    cpu: Option<SourceId>,
 }
 
 impl<'a> Machine<'a> {
@@ -42,39 +25,20 @@ impl<'a> Machine<'a> {
         self.devices.is_empty()
     }
 
-    #[cfg_attr(windows, expect(unused_variables, reason = "Windows has no sysfs"))]
     pub fn new(devices: &'a [Detected<'a>], sysfs: &Path) -> Self {
         let supported = devices
             .iter()
             .filter_map(|d| Some((d.name.as_str(), d.entry?)));
         Self {
             devices: supported.collect(),
-            #[cfg(unix)]
-            cpu: cpu_sensor(sysfs),
-            // Read through PawnIO under its Linux name, see `glint_cooling::source`.
-            #[cfg(windows)]
-            cpu: glint_core::windows::pawnio::package_temperature()
-                .is_ok()
-                .then_some(("coretemp", "Package id 0")),
+            cpu: processor(sysfs),
         }
     }
 }
 
-#[cfg(any(unix, test))]
-fn cpu_sensor(sysfs: &Path) -> Option<(&'static str, &'static str)> {
-    let is = |file: &Path, text: &str| fs::read_to_string(file).is_ok_and(|t| t.trim() == text);
-    let files = |dir: &Path| fs::read_dir(dir).into_iter().flatten().flatten();
-    let chips: Vec<_> = files(&sysfs.join("class/hwmon"))
-        .map(|chip| chip.path())
-        .collect();
-    CPU_SENSORS.into_iter().find(|(driver, label)| {
-        let mut own = chips.iter().filter(|chip| is(&chip.join("name"), driver));
-        own.any(|chip| {
-            files(chip).any(|file| {
-                file.file_name().to_string_lossy().ends_with("_label") && is(&file.path(), label)
-            })
-        })
-    })
+fn processor(sysfs: &Path) -> Option<SourceId> {
+    let mut reader = Reader::new(sysfs);
+    source::processors().find(|source| reader.read(source).is_ok())
 }
 
 /// A temperature that fans can follow.
@@ -165,7 +129,7 @@ fn describe(device: &str, entry: &Entry) -> String {
     let mut text = format!(
         "\n{}\n  Name: {device}, data file: {}\n",
         entry.info.name,
-        verification(entry.info.verification)
+        entry.info.verification.as_str()
     );
     if entry.info.cooling.iter().any(|r| r.ask) {
         text += "  A port without an answer counts as a pump and runs at 100 percent.\n";
@@ -199,20 +163,27 @@ fn sources(machine: &Machine, choices: &[Choice]) -> Vec<Source> {
             });
         }
     }
-    sources.extend(machine.cpu.map(|(driver, label)| Source {
-        name: format!("processor, {driver}"),
-        toml: format!(
-            "{{ hwmon = {{ driver = {}, label = {}, kind = \"cpu\" }} }}",
-            quote(driver),
-            quote(label)
-        ),
-        curve: CPU_CURVE,
-    }));
+    if let Some(SourceId::Hwmon { driver, label, .. }) = &machine.cpu {
+        sources.push(Source {
+            name: format!("processor, {driver}"),
+            toml: format!(
+                "{{ hwmon = {{ driver = {}, label = {}, kind = \"cpu\" }} }}",
+                quote(driver),
+                quote(label)
+            ),
+            curve: CPU_CURVE,
+        });
+    }
     sources
 }
 
 fn config(choices: &[Choice], source: Option<&Source>) -> String {
-    let mut text = HEADER.to_string();
+    let mut text = format!(
+        "# Written by `glint setup`. After a change, run {}.\n\
+         # A channel without a cooling policy runs at 100 percent. For a constant speed, use \
+         `fixed = 80`.\n",
+        glint_client::as_admin("glint reload")
+    );
     for choice in choices {
         let device = key(choice.device);
         let _ = write!(text, "\n[devices.{device}]\nenabled = {}\n", choice.enabled);
@@ -252,6 +223,9 @@ fn key(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(unix)]
+    use std::fs;
+
     use super::*;
     use crate::scan::tests::{adapter, hid};
 
@@ -263,7 +237,7 @@ mod tests {
         let devices = catalog.detect(found);
         let mut machine = Machine::new(&devices, Path::new("/does/not/exist"));
         assert_eq!(machine.cpu, None);
-        machine.cpu = cpu.then_some(CPU_SENSORS[0]);
+        machine.cpu = source::processors().next().filter(|_| cpu);
         let mut output = Vec::new();
         let config = ask(&machine, &mut answers.as_bytes(), &mut output)?;
         Ok((config, String::from_utf8(output).unwrap()))
@@ -323,14 +297,16 @@ mod tests {
         assert_eq!(error.kind(), io::ErrorKind::UnexpectedEof);
     }
 
+    #[cfg(unix)]
     #[test]
-    fn the_processor_is_found_by_driver_and_label() {
+    fn the_processor_is_the_sensor_that_can_be_read() {
         let sysfs = tempfile::tempdir().unwrap();
         let chip = sysfs.path().join("class/hwmon/hwmon3");
         fs::create_dir_all(&chip).unwrap();
         fs::write(chip.join("name"), "k10temp\n").unwrap();
-        assert_eq!(cpu_sensor(sysfs.path()), None);
         fs::write(chip.join("temp1_label"), "Tctl\n").unwrap();
-        assert_eq!(cpu_sensor(sysfs.path()), Some(("k10temp", "Tctl")));
+        assert_eq!(processor(sysfs.path()), None);
+        fs::write(chip.join("temp1_input"), "41000\n").unwrap();
+        assert_eq!(processor(sysfs.path()), source::processors().nth(1));
     }
 }

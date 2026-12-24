@@ -7,7 +7,6 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
-use std::os::unix::fs::MetadataExt;
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -30,7 +29,7 @@ use glint_core::{
 
 use crate::device::{Member, Worker};
 use crate::mailbox::{Duties, Mailbox};
-use crate::shared::{Event, Shared, System};
+use crate::shared::{Event, Protected, Shared, System};
 
 type Result<T> = std::result::Result<T, DeviceError>;
 
@@ -467,6 +466,7 @@ impl Rig {
     }
 
     /// Lets the system know the graphics card behind a node.
+    #[cfg(unix)]
     pub fn insert_card(&self, node: &str) {
         let adapter = self.path("sys/devices").join(CARD).join(node);
         let entry = self.path("sys/class/i2c-dev").join(node);
@@ -533,7 +533,7 @@ impl Rig {
             run: self.path("run"),
             sys: self.path("sys"),
             proc: self.path("proc"),
-            owner: fs::metadata(self.dir.path()).unwrap().uid(),
+            protected: self.protected(),
             catalog: catalog(),
             discover: Box::new(move || {
                 let list = list.lock().unwrap();
@@ -553,6 +553,20 @@ impl Rig {
                 card.lock().unwrap().clone()
             }),
         }
+    }
+
+    /// The files here belong to whoever runs the tests, not to an administrator.
+    #[cfg(unix)]
+    fn protected(&self) -> Box<Protected> {
+        use std::os::unix::fs::MetadataExt;
+        let owner = fs::metadata(self.dir.path()).unwrap().uid();
+        Box::new(move |file| glint_core::data::protected(file, owner))
+    }
+
+    #[cfg(windows)]
+    #[expect(clippy::unused_self, reason = "the same signature as on Linux")]
+    fn protected(&self) -> Box<Protected> {
+        Box::new(|_| Ok(true))
     }
 
     /// A device thread without the thread, so the test decides what time it is.

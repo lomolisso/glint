@@ -116,14 +116,7 @@ fn check(policy: &Policy, catalog: &Catalog) -> Result<(), String> {
 
 /// The data file behind a device name, which can end in a slot or the number of a copy.
 fn entry<'a>(catalog: &'a Catalog, name: &str) -> Option<&'a Entry> {
-    let matches = |entry: &&Entry| {
-        name.strip_prefix(&entry.info.id).is_some_and(|rest| {
-            let number = rest.strip_prefix("-slot").or(rest.strip_prefix('-'));
-            rest.is_empty()
-                || number.is_some_and(|n| n.bytes().all(|b| b.is_ascii_digit() || b == b'-'))
-        })
-    };
-    let entries = catalog.entries().iter().filter(matches);
+    let entries = catalog.entries().iter().filter(|e| e.gives_name(name));
     entries.max_by_key(|entry| entry.info.id.len())
 }
 
