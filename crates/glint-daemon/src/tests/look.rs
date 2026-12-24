@@ -1,7 +1,8 @@
 //! Looks and frames, from the request to the device.
 
+use std::collections::HashSet;
 use std::fs;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use glint_client::types::{
     Gauge, Light, Look, Orbit, Overlay, Panel, Screen, Segment, SensorRef, State,
@@ -291,6 +292,35 @@ fn an_orbit_moves_with_every_frame() {
     shared.scene.set(look, &shared.board).unwrap();
     paint(&mut bench, &mut lights_loop);
     assert_eq!(rig.hardware("toy-screen").pictures.len(), 4);
+}
+
+/// The screen can then show every round but the first one from its memory.
+#[test]
+fn an_orbit_comes_back_with_every_round() {
+    let rig = Rig::new(&["toy-screen"]);
+    let (bench, mut lights_loop) = started(&rig);
+    let shared = bench.shared.clone();
+    let mut look = gauges(vec![gauge("liquid-temperature")]);
+    look.screens[0].orbit = Some(Orbit {
+        colors: vec!["#ff0000".into(), "#0000ff".into()],
+        speed: Some(2),
+    });
+    shared.scene.set(look, &shared.board).unwrap();
+    let mailbox = shared.board.get("toy-screen").unwrap().mailbox.unwrap();
+    let mut now = Instant::now();
+    let mut pictures = Vec::new();
+    while pictures.len() < 180 {
+        now = lights_loop.paint(now);
+        if let Some(Some(picture)) = mailbox.take().1.pictures.remove("toy-screen") {
+            pictures.push(picture.canvas);
+        }
+    }
+    let round: HashSet<_> = pictures.iter().map(|c| c.key.unwrap()).collect();
+    assert_eq!(round.len(), 61, "2 seconds, no step left out");
+    for (a, b) in pictures.iter().zip(&pictures[61..]) {
+        assert_eq!(a.key, b.key);
+        assert!(a.draw() == b.draw());
+    }
 }
 
 #[test]

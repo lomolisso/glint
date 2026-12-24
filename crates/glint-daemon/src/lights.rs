@@ -1,12 +1,14 @@
 //! The effects loop: renders the look and posts frames and pictures to the device threads.
 
 use std::collections::BTreeMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use glint_cooling::source::Reader;
 use glint_core::types::CONTROL_PERIOD;
-use glint_core::{Celsius, Frame, Rgb};
+use glint_core::{Celsius, Rgb};
+use glint_effects::canvas::Canvas;
 use glint_effects::effect::Effect;
 use glint_effects::gauge::{Gauge, Layer};
 use glint_effects::layout::Layout;
@@ -26,6 +28,8 @@ const IDLE: Duration = Duration::from_millis(500);
 const FIRST_LIGHT: Rgb = Rgb::new(64, 64, 64);
 /// Unchanged frames are sent again this often, so a lost one heals.
 const REFRESH: Duration = Duration::from_secs(5);
+/// Rounds with more pictures than this take more memory than they are worth: 20 seconds.
+const KEPT_STEPS: u32 = 600;
 
 struct LitLamp {
     lamp: Lamp,
@@ -47,8 +51,10 @@ struct Posted {
 struct Projector {
     projection: Projection,
     /// The gauges as drawn for a size of the screen.
-    layer: Option<((u16, u16), Layer)>,
-    orbit: Option<((u16, u16), Orbit)>,
+    layer: Option<((u16, u16), Arc<Layer>)>,
+    orbit: Option<((u16, u16), Arc<Orbit>)>,
+    /// Tells its pictures from those of all others.
+    number: u64,
     /// When the next picture is due.
     next: Instant,
 }
@@ -65,6 +71,8 @@ pub struct Lights {
     /// The running devices.
     devices: BTreeMap<String, Status>,
     posted: BTreeMap<String, Posted>,
+    /// Projectors made so far.
+    numbers: u64,
     cpu_load: CpuLoad,
     values_at: Option<Instant>,
 }
@@ -81,6 +89,7 @@ impl Lights {
             projectors: Vec::new(),
             devices: BTreeMap::new(),
             posted: BTreeMap::new(),
+            numbers: 0,
             cpu_load: CpuLoad::default(),
             values_at: None,
         }
@@ -123,7 +132,11 @@ impl Lights {
         for (device, frame) in frames {
             self.post(now, device, frame);
         }
-        next.min(now + FRAME)
+        // A picture that is due shortly after the next frame takes that frame along.
+        match now + FRAME {
+            frame if next > frame && next < frame + FRAME / 4 => next,
+            frame => next.min(frame),
+        }
     }
 
     fn change_show(&mut self, show: Option<Arc<Show>>, now: Instant) {
@@ -161,11 +174,15 @@ impl Lights {
                 mailbox.post_picture(old, None);
             }
         }
-        let projector = |projection| Projector {
-            projection,
-            layer: None,
-            orbit: None,
-            next: now,
+        let projector = |projection| {
+            self.numbers += 1;
+            Projector {
+                projection,
+                layer: None,
+                orbit: None,
+                number: self.numbers,
+                next: now,
+            }
         };
         self.projectors = projections.into_iter().map(projector).collect();
         self.show = show;
@@ -317,6 +334,13 @@ fn pace(now: Instant, gap: Duration, due: Option<Instant>) -> Option<Instant> {
     }
 }
 
+/// A round as pictures about [`FRAME`] apart, so that every round shows the same ones: their number,
+/// and how long each one stays.
+fn steps(round: Duration) -> (u32, Duration) {
+    let steps = (round.as_secs_f64() / FRAME.as_secs_f64()).round().max(1.0) as u32;
+    (steps, round / steps)
+}
+
 impl Projector {
     /// Posts the picture if it is due: an animation at its own delays, an orbit
     /// with every frame, anything else every second.
@@ -338,31 +362,58 @@ impl Projector {
         let (mailbox, size) = (status.mailbox.as_ref()?, status.device.screen?);
         if self.next <= now {
             let time = now.saturating_duration_since(show?.start);
-            let (picture, left) = match clip {
-                Some((_, clip)) => clip.frame(time).map(|(frame, left)| (Some(frame), left))?,
+            let (picture, mut left) = match clip {
+                Some((_, clip)) => {
+                    let (number, left) = clip.frame(time)?;
+                    (Some((clip.clone(), number)), left)
+                }
                 None => (None, STILL),
             };
-            let mut frame = match picture {
-                Some(picture) => picture.clone(),
-                None => Frame::solid(size.0, size.1, Rgb::BLACK),
+            let still = clip.as_ref().is_none_or(|(_, c)| c.frames().len() == 1);
+            let mut comes_back = true;
+            let mut step = 0;
+            let orbit = match orbit {
+                Some((colors, round)) => {
+                    let new = || (size, Arc::new(Orbit::new(colors, size.0, size.1)));
+                    let kept = self.orbit.take().filter(|(drawn, _)| *drawn == size);
+                    let (_, lines) = self.orbit.insert(kept.unwrap_or_else(new));
+                    let (steps, long) = steps(*round);
+                    let passed = time.as_nanos() / long.as_nanos().max(1);
+                    step = (passed % u128::from(steps)) as u32;
+                    let since = time.as_nanos() % long.as_nanos().max(1);
+                    left = left.min(long.saturating_sub(Duration::from_nanos(since as u64)));
+                    // Two loops of different lengths hardly ever meet again.
+                    comes_back = still && steps <= KEPT_STEPS;
+                    Some((lines.clone(), long * step, *round))
+                }
+                None => None,
             };
-            let mut left = left;
-            if let Some((colors, round)) = orbit {
-                if self.orbit.as_ref().is_none_or(|(drawn, _)| *drawn != size) {
-                    self.orbit = Some((size, Orbit::new(colors, size.0, size.1)));
-                }
-                self.orbit.as_ref()?.1.draw(time, *round, &mut frame);
-                left = left.min(FRAME);
-            }
-            if !gauges.is_empty() {
-                if self.layer.as_ref().is_none_or(|(drawn, _)| *drawn != size) {
+            let layer = if gauges.is_empty() {
+                None
+            } else {
+                let new = || {
                     let gauges: Vec<Gauge> = gauges.iter().map(|(_, g)| g.clone()).collect();
-                    self.layer = Some((size, Layer::new(&gauges, size.0, size.1)));
-                }
-                self.layer.as_ref()?.1.draw(&mut frame);
-            }
+                    (size, Arc::new(Layer::new(&gauges, size.0, size.1)))
+                };
+                let kept = self.layer.take().filter(|(drawn, _)| *drawn == size);
+                Some(self.layer.insert(kept.unwrap_or_else(new)).1.clone())
+            };
+            let key = comes_back.then(|| {
+                let mut key = DefaultHasher::new();
+                let number = picture.as_ref().map(|(_, number)| *number);
+                (self.number, size, number, step).hash(&mut key);
+                gauges.iter().for_each(|(_, gauge)| gauge.hash(&mut key));
+                key.finish()
+            });
+            let canvas = Canvas {
+                size,
+                picture,
+                orbit,
+                gauges: layer,
+                key,
+            };
             let settings = *settings;
-            mailbox.post_picture(device, Some(Picture { settings, frame }));
+            mailbox.post_picture(device, Some(Picture { settings, canvas }));
             self.next = now + left;
         }
         Some(self.next)
@@ -398,5 +449,15 @@ mod tests {
             posts(per_second(18))
         );
         assert_eq!(posts(per_second(5)), 50);
+    }
+
+    #[test]
+    fn a_round_has_the_same_pictures_every_time() {
+        for seconds in [1, 9, 16, 3600] {
+            let round = Duration::from_secs(seconds);
+            let (count, long) = steps(round);
+            assert!(long * count <= round && long * count + FRAME / 10 > round);
+            assert!(long.abs_diff(FRAME) < FRAME / 50, "{seconds}: {long:?}");
+        }
     }
 }

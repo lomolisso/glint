@@ -6,7 +6,8 @@ use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use glint_core::device::{PanelSettings, PanelStats, ScreenSettings, Upload};
-use glint_core::{Duty, Frame, Rgb};
+use glint_core::{Duty, Rgb};
+use glint_effects::canvas::Canvas;
 
 use crate::lock;
 
@@ -20,10 +21,10 @@ pub enum Mode {
     Stop,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct Picture {
     pub settings: ScreenSettings,
-    pub frame: Frame,
+    pub canvas: Canvas,
 }
 
 /// What a panel shows, and the live values for it.

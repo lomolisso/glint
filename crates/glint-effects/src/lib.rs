@@ -10,6 +10,7 @@
     )
 )]
 
+pub mod canvas;
 mod color;
 pub mod effect;
 pub mod gauge;

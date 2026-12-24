@@ -206,8 +206,13 @@ pub struct ScreenSettings {
 /// A screen that takes pictures without writing flash.
 pub trait Screen {
     fn configure(&mut self, settings: ScreenSettings) -> Result<()>;
-    /// The frame must have the size in [`Info::screen`].
-    fn show(&mut self, frame: &Frame) -> Result<()>;
+    /// The frame must have the size in [`Info::screen`]. One with a key may come back, and two frames
+    /// with the same key are equal.
+    fn show(&mut self, frame: &Frame, key: Option<u64>) -> Result<()>;
+    /// Shows the frame with this key if the driver kept it. After `false`, [`Screen::show`] follows.
+    fn show_again(&mut self, _key: u64) -> Result<bool> {
+        Ok(false)
+    }
     /// Back to what the screen shows by itself. [`Screen::configure`] comes before the next picture.
     fn hide(&mut self) -> Result<()>;
 }

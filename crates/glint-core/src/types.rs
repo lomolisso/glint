@@ -22,7 +22,7 @@ pub const DUTY_DEADLINE: Duration = Duration::from_secs(5);
 pub const DUTY_RESEND: Duration = Duration::from_secs(5);
 
 /// A color, written as `"#rrggbb"` in files.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct Rgb {
     pub r: u8,

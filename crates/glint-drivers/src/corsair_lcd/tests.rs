@@ -223,7 +223,7 @@ fn bad_requests_send_nothing() {
     let mut short = Frame::solid(480, 480, Rgb::BLACK);
     short.rgb.pop();
     for frame in [short, Frame::solid(480, 479, Rgb::BLACK)] {
-        assert!(lcd.show(&frame).is_err());
+        assert!(lcd.show(&frame, None).is_err());
     }
     assert!(lcd.send_jpeg(&vec![0; wire::MAX_JPEG + 1]).is_err());
     assert_eq!(fake.calls(), 0);
@@ -244,7 +244,7 @@ fn any_picture_fits() {
         (random >> 24) as u8
     });
     let fake = silent();
-    lcd(&fake).show(&frame).unwrap();
+    lcd(&fake).show(&frame, None).unwrap();
     assert_eq!(
         join(&sent(&fake)),
         wire::jpeg(&frame.rgb, 480).unwrap(),
@@ -304,4 +304,19 @@ fn jpeg_format_equals_the_recorded_one() {
     }
     assert!(segments(&ours, 0xe0).is_empty());
     assert_eq!(segments(&ours, 0xc0)[7], 0x22, "4:2:0");
+}
+
+#[test]
+fn a_picture_is_shown_again_with_the_same_bytes() {
+    let red = Frame::solid(480, 480, Rgb::new(255, 0, 0));
+    let blue = Frame::solid(480, 480, Rgb::new(0, 0, 255));
+    let fake = silent();
+    let mut lcd = lcd(&fake);
+    assert!(!lcd.show_again(1).unwrap());
+    lcd.show(&red, Some(1)).unwrap();
+    lcd.show(&blue, None).unwrap();
+    let before = sent(&fake).len();
+    assert!(lcd.show_again(1).unwrap());
+    let again = join(&sent(&fake)[before..]);
+    assert_eq!(again, wire::jpeg(&red.rgb, 480).unwrap());
 }

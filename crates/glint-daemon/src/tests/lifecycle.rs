@@ -107,7 +107,10 @@ fn a_stuck_device_delays_no_other_and_stops_the_watchdog() {
                     brightness: 1,
                     rotation: 0,
                 },
-                frame: glint_core::Frame::solid(4, 4, Rgb::BLACK),
+                canvas: glint_effects::canvas::Canvas {
+                    size: (4, 4),
+                    ..Default::default()
+                },
             }),
         );
     let (sender, alive) = mpsc::channel();

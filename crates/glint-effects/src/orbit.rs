@@ -49,7 +49,7 @@ const GLOW_LIGHT: f32 = 0.28;
 const REST: f32 = 0.07;
 
 /// The pixels near a track, as columns that the drawing reads one after another.
-#[derive(Default)]
+#[derive(Debug, Default)]
 struct Spots {
     at: Vec<u32>,
     /// Share of the circle from the top, clockwise.
@@ -59,6 +59,7 @@ struct Spots {
     glow: Vec<f32>,
 }
 
+#[derive(Debug)]
 pub struct Orbit {
     side: f32,
     tracks: Vec<Spots>,

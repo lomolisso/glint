@@ -1,11 +1,14 @@
 //! One device thread, with a made-up time.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use glint_client::types::State;
 use glint_core::device::ScreenSettings;
 use glint_core::session::Markers;
 use glint_core::{Frame, Rgb};
+use glint_effects::canvas::Canvas;
+use glint_effects::screen::Clip;
 
 use super::rig::{Bench, CONFIG, Rig};
 use crate::mailbox::{Mode, Picture};
@@ -370,10 +373,15 @@ fn a_bad_picture_is_not_the_fault_of_the_screen() {
             brightness: 40,
             rotation: 1,
         };
-        let frame = Frame::solid(4, 4, Rgb::new(red, 0, 0));
+        let picture = Clip::from(Frame::solid(4, 4, Rgb::new(red, 0, 0)));
+        let canvas = Canvas {
+            size: (4, 4),
+            picture: Some((Arc::new(picture), 0)),
+            ..Canvas::default()
+        };
         bench
             .mailbox
-            .post_picture("toy-screen", Some(Picture { settings, frame }));
+            .post_picture("toy-screen", Some(Picture { settings, canvas }));
         bench.pass(SECOND);
     };
     for _ in 0..8 {

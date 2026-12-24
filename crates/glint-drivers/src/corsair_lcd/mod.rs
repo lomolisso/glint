@@ -124,7 +124,14 @@ impl Screen for Lcd {
         self.set_rotation()
     }
 
-    fn show(&mut self, frame: &Frame) -> Result<(), DeviceError> {
+    fn show_again(&mut self, key: u64) -> Result<bool, DeviceError> {
+        match self.jpegs.get(key) {
+            Some(jpeg) => self.send_jpeg(&jpeg).map(|()| true),
+            None => Ok(false),
+        }
+    }
+
+    fn show(&mut self, frame: &Frame, key: Option<u64>) -> Result<(), DeviceError> {
         let size = usize::from(self.size);
         if (frame.width, frame.height) != (self.size, self.size)
             || frame.rgb.len() != size * size * 3
@@ -136,16 +143,11 @@ impl Screen for Lcd {
                 frame.rgb.len()
             )));
         }
-        let key = cache::key(&frame.rgb);
-        let jpeg = match self.jpegs.get(key) {
-            Some(jpeg) => jpeg.to_vec(),
-            None => {
-                let jpeg = wire::jpeg(&frame.rgb, self.size)
-                    .map_err(|e| DeviceError::Invalid(format!("JPEG: {e}")))?;
-                self.jpegs.add(key, &jpeg);
-                jpeg
-            }
-        };
+        let jpeg = wire::jpeg(&frame.rgb, self.size)
+            .map_err(|e| DeviceError::Invalid(format!("JPEG: {e}")))?;
+        if let Some(key) = key {
+            self.jpegs.add(key, &jpeg);
+        }
         self.send_jpeg(&jpeg)
     }
 

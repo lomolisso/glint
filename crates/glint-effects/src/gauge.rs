@@ -18,7 +18,7 @@ pub const MAX_GAUGES: usize = 2;
 const RADIUS: f32 = 0.435;
 const HALF_WIDTH: f32 = 0.04;
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Gauge {
     /// `None` if it cannot be read, shown as `--` with an empty ring.
     pub value: Option<u32>,
@@ -34,6 +34,7 @@ pub struct Gauge {
 }
 
 /// Gauges on a transparent ground.
+#[derive(Debug)]
 pub struct Layer {
     width: u16,
     height: u16,

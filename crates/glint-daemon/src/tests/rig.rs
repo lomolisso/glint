@@ -232,7 +232,7 @@ impl Screen for Toy {
             .map(drop)
     }
 
-    fn show(&mut self, frame: &Frame) -> Result<()> {
+    fn show(&mut self, frame: &Frame, _key: Option<u64>) -> Result<()> {
         if frame.rgb[0] == 13 {
             return Err(DeviceError::Invalid("too large as JPEG".into()));
         }

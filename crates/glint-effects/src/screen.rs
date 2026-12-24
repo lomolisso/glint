@@ -127,18 +127,27 @@ impl Clip {
         Ok(Self { frames })
     }
 
-    /// The frame to show at `time` since the start, and how long it stays. Animations repeat.
-    pub fn frame(&self, time: Duration) -> Option<(&Frame, Duration)> {
+    /// The number of the frame to show at `time` since the start, and how long it stays. Animations
+    /// repeat.
+    pub fn frame(&self, time: Duration) -> Option<(usize, Duration)> {
         let total: Duration = self.frames.iter().map(|(_, delay)| *delay).sum();
         let mut left = time.as_nanos().checked_rem(total.as_nanos())?;
-        for (frame, delay) in &self.frames {
+        for (i, (_, delay)) in self.frames.iter().enumerate() {
             let delay = delay.as_nanos();
             if left < delay {
-                return Some((frame, Duration::from_nanos((delay - left) as u64)));
+                return Some((i, Duration::from_nanos((delay - left) as u64)));
             }
             left -= delay;
         }
         None
+    }
+}
+
+/// A still picture.
+impl From<Frame> for Clip {
+    fn from(frame: Frame) -> Self {
+        let frames = vec![(frame, STILL)];
+        Self { frames }
     }
 }
 
@@ -285,11 +294,9 @@ mod tests {
                 (240, BLUE, 100),
                 (339, BLUE, 1),
             ] {
-                assert_eq!(
-                    clip.frame(ms(round + time)),
-                    Some((&solid(color, 12, 8), ms(stays))),
-                    "{round} + {time}"
-                );
+                let (number, left) = clip.frame(ms(round + time)).unwrap();
+                assert_eq!(left, ms(stays), "{round} + {time}");
+                assert_eq!(clip.frames()[number].0, solid(color, 12, 8));
             }
         }
         assert!(clip.frame(Duration::MAX).is_some());
@@ -301,8 +308,9 @@ mod tests {
         for file in [png(&picture), gif(&[(BLUE, 50)], 4)] {
             let clip = Clip::decode(&file, 8, 8).unwrap();
             let expected = solid(BLUE, 8, 8);
-            assert_eq!(clip.frame(ms(0)), Some((&expected, ms(1000))));
-            assert_eq!(clip.frame(ms(5000)), Some((&expected, ms(1000))));
+            assert_eq!(clip.frames()[0].0, expected);
+            assert_eq!(clip.frame(ms(0)), Some((0, ms(1000))));
+            assert_eq!(clip.frame(ms(5000)), Some((0, ms(1000))));
         }
     }
 
