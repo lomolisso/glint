@@ -459,6 +459,35 @@ fn a_panel_gets_the_values_of_its_card() {
 
 #[cfg(unix)]
 #[test]
+fn a_stored_picture_needs_no_values_also_after_a_restart() {
+    let rig = Rig::new(&["toy-panel"]);
+    rig.insert_card("toy-panel");
+    let (bench, _) = started(&rig);
+    let picture = Panel {
+        layout: Some(6),
+        ..panel()
+    };
+    let shared = bench.shared.clone();
+    shared.scene.set(values(picture), &shared.board).unwrap();
+    drop(bench);
+
+    // The look is back before the panel runs.
+    let mut next = rig.bench();
+    let shared = next.shared.clone();
+    shared.scene.restore(&shared.board);
+    let mut panels = Panels::new(shared);
+    next.settle();
+    for _ in 0..3 {
+        panels.step();
+        next.settle();
+    }
+    let hardware = rig.hardware("toy-panel");
+    assert_eq!(hardware.panel, [1, 6, 5, 0, 0, 0, 0, 0, 0, 0, 0]);
+    assert!(hardware.stats.is_empty(), "nobody would see them");
+}
+
+#[cfg(unix)]
+#[test]
 fn a_failed_panel_is_left_alone() {
     let mut rig = Rig::new(&["toy-panel"]);
     rig.insert_card("toy-panel");

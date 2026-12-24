@@ -288,7 +288,7 @@ fn check(look: Look, board: &Board) -> Result<Show, String> {
         if !seen.insert(device) {
             return Err(format!("`{device}` is in the look twice"));
         }
-        let mut settings = panel_settings(panel)?;
+        let settings = panel_settings(panel)?;
         if let Some(status) = running.get(device) {
             let info = status.panel.as_ref();
             let info = info.ok_or_else(|| format!("`{device}` has no panel for live values"))?;
@@ -304,9 +304,6 @@ fn check(look: Look, board: &Board) -> Result<Show, String> {
                 ));
             }
             let stored = |l: &u8| info.spec.stored.contains(l);
-            if panel.values.is_none() && panel.overlay.is_none() && used.iter().all(stored) {
-                settings.shown = [false; 8];
-            }
             let (width, height) = info.spec.size;
             if let Some(over) = settings.overlay {
                 if !used.iter().any(stored) {
@@ -548,6 +545,20 @@ fn panel_settings(panel: &Panel) -> Result<PanelSettings, String> {
         shown,
         interval,
     })
+}
+
+/// A stored picture needs no values, unless the look asks for them. Only a running panel tells which
+/// layouts are stored, and a look can be older than that.
+pub fn without_unseen(mut settings: PanelSettings, panel: &Panel, stored: &[u8]) -> PanelSettings {
+    let mut used = match settings.cycle {
+        [0, ..] => vec![settings.layout],
+        cycle => cycle.into_iter().filter(|l| *l != 0).collect(),
+    }
+    .into_iter();
+    if panel.values.is_none() && panel.overlay.is_none() && used.all(|l| stored.contains(&l)) {
+        settings.shown = [false; 8];
+    }
+    settings
 }
 
 impl Projection {

@@ -13,9 +13,9 @@ use glint_effects::screen::Clip;
 use nvml_wrapper::enum_wrappers::device::{Clock, TemperatureSensor};
 use nvml_wrapper::{Device, Nvml};
 
-use crate::lock;
 use crate::shared::Shared;
 use crate::sys::User;
+use crate::{lock, look};
 
 /// As often as the software of the vendor.
 const PERIOD: Duration = Duration::from_secs(1);
@@ -48,7 +48,7 @@ impl Panels {
             return;
         };
         let mut problem = None;
-        for (device, settings) in &show.panels {
+        for ((device, settings), wanted) in show.panels.iter().zip(&show.look.panels) {
             let Some(status) = self.shared.board.get(device).filter(|s| s.running()) else {
                 continue;
             };
@@ -63,7 +63,8 @@ impl Panels {
                 problem = Some(format!("no values for `{device}`: {error}"));
                 PanelStats::default()
             });
-            mailbox.post_stats(device, (*settings, stats));
+            let settings = look::without_unseen(*settings, wanted, panel.spec.stored);
+            mailbox.post_stats(device, (settings, stats));
         }
         if problem != self.problem {
             if let Some(problem) = &problem {
