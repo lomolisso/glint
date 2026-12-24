@@ -72,6 +72,11 @@ pub fn accepted(reply: &[u8], command: &[u8]) -> bool {
     }
 }
 
+/// Whether the hub cannot start an LED port yet.
+pub fn busy(reply: &[u8]) -> bool {
+    matches!(reply, [0, echo, 1, ..] if START_LED_PORT.first() == Some(echo))
+}
+
 /// Puts length and type in front of data that is written to an endpoint.
 pub fn frame(data_type: u8, data: &[u8]) -> Vec<u8> {
     let [low, high, ..] = (data.len() + 2).to_le_bytes();

@@ -20,13 +20,18 @@ use wire::Endpoint;
 
 type Result<T> = std::result::Result<T, DeviceError>;
 
-/// The slowest recorded reply took 66 ms.
+/// Except for a mode change, the slowest recorded reply took 66 ms.
 const REPLY_TIMEOUT: Duration = Duration::from_millis(500);
+/// A Core takes longer to leave software mode every time. After 60 times it needed 500 ms.
+const MODE_TIMEOUT: Duration = Duration::from_secs(2);
 /// Wait after a failed request. A late reply arrives in this time and is dropped.
 const RETRY_PAUSE: Duration = Duration::from_millis(100);
 const SPEED_ATTEMPTS: usize = 3;
 /// The hub needs this long to find the devices on its LED ports.
 const LED_START: Duration = Duration::from_millis(500);
+/// A hub that has just changed its mode refuses to start its LED ports for a while.
+const BUSY_PAUSE: Duration = Duration::from_millis(250);
+const BUSY_ATTEMPTS: usize = 10;
 /// The Core XT leaves software mode after about 30 s of silence, the Core within 60 s.
 const KEEPALIVE: Duration = Duration::from_secs(5);
 
@@ -118,7 +123,11 @@ impl Hub {
         self.io.drain()?;
         self.io.write(&packet)?;
         let mut reply = vec![0; size];
-        let length = self.io.read(&mut reply, REPLY_TIMEOUT)?;
+        let timeout = match command {
+            wire::SOFTWARE_MODE | wire::HARDWARE_MODE => MODE_TIMEOUT,
+            _ => REPLY_TIMEOUT,
+        };
+        let length = self.io.read(&mut reply, timeout)?;
         reply.truncate(length);
         if !wire::accepted(&reply, command) {
             return Err(bad_reply(name, &reply));
@@ -168,8 +177,16 @@ impl Hub {
             FirstLedPort::Pump => 0,
             FirstLedPort::External => 1,
         };
+        let mut attempts = 1;
         for port in first..=6 {
-            self.request("start LED port", wire::START_LED_PORT, &[port, 1])?;
+            while let Err(e) = self.request("start LED port", wire::START_LED_PORT, &[port, 1]) {
+                let busy = matches!(&e, DeviceError::BadReply { got, .. } if wire::busy(got));
+                if !busy || attempts == BUSY_ATTEMPTS {
+                    return Err(e);
+                }
+                attempts += 1;
+                self.io.pause(BUSY_PAUSE);
+            }
         }
         self.io.pause(LED_START);
         Ok(())

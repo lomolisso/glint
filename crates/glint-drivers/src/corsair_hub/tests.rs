@@ -747,6 +747,91 @@ mod behavior {
         }
     }
 
+    /// Answers a mode change only after `delay`.
+    struct Slow {
+        fake: Fake,
+        delay: Duration,
+        mode: bool,
+    }
+
+    impl HidIo for Slow {
+        fn write(&mut self, report: &[u8]) -> std::result::Result<(), TransportError> {
+            self.mode = report[2..4] == [0x01, 0x03];
+            HidIo::write(&mut self.fake, report)
+        }
+        fn read(
+            &mut self,
+            buf: &mut [u8],
+            timeout: Duration,
+        ) -> std::result::Result<usize, TransportError> {
+            if self.mode && timeout < self.delay {
+                return Err(TransportError::Timeout);
+            }
+            HidIo::read(&mut self.fake, buf, timeout)
+        }
+        fn set_feature(&mut self, _: &[u8]) -> std::result::Result<(), TransportError> {
+            unreachable!()
+        }
+        fn get_feature(&mut self, _: &mut [u8]) -> std::result::Result<usize, TransportError> {
+            unreachable!()
+        }
+        fn drain(&mut self) -> std::result::Result<(), TransportError> {
+            self.fake.drain()
+        }
+        fn pause(&mut self, time: Duration) {
+            HidIo::pause(&mut self.fake, time);
+        }
+    }
+
+    #[test]
+    fn a_slow_mode_change_is_waited_for() {
+        let fake = Model::core().fake();
+        let slow = Slow {
+            fake: fake.clone(),
+            delay: Duration::from_millis(1500),
+            mode: false,
+        };
+        let mut hub = Hub::new(Box::new(slow), data::params(CORE).unwrap());
+        hub.init().unwrap();
+        hub.release(None).unwrap();
+        let last = written(&fake).pop().unwrap();
+        assert_eq!(last, bytes("00 08 01 03 00 01", 65));
+    }
+
+    /// Refuses the first `busy` requests to start an LED port, with status 01 as a real hub did.
+    fn busy(mut busy: usize) -> Fake {
+        let mut model = Model::core();
+        Fake::model(move |request| {
+            let mut answer = model.answer(request)?;
+            if request.data[2] == 0x14 && busy > 0 {
+                busy -= 1;
+                answer[2] = 1;
+            }
+            Some(answer)
+        })
+    }
+
+    #[test]
+    fn a_busy_hub_is_asked_again_to_start_its_led_ports() {
+        let fake = busy(5);
+        let (_, info) = started(CORE, &fake);
+        assert!(!info.zones.is_empty());
+        let ports = |p: &&Vec<u8>| p[2] == 0x14;
+        assert_eq!(written(&fake).iter().filter(ports).count(), 7 + 5);
+        // The pump got its speed before.
+        let sent = written(&fake);
+        let first = |start: &[u8]| sent.iter().position(|p| p[2..].starts_with(start));
+        assert!(first(&[0x06, 0x01]) < first(&[0x14]));
+    }
+
+    #[test]
+    fn a_hub_that_stays_busy_is_an_error() {
+        let fake = busy(usize::MAX);
+        assert_eq!(status(hub(CORE, &fake).init().map(drop)), 1);
+        let waited: Duration = fake.pauses().iter().sum();
+        assert!(waited < Duration::from_secs(4), "{waited:?}");
+    }
+
     #[test]
     fn a_wrong_echo_is_refused() {
         let fake = Fake::model(|_| Some(bytes("00 05", 64)));
