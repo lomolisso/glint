@@ -23,6 +23,8 @@ pub const DRIVER: Driver = Driver {
         "The light controller of similar cards has stopped answering after light changes from \
          Linux, once for good.",
     ),
+    // A full frame takes about 20 packets, and the driver of the card keeps a core busy for each.
+    max_fps: 5,
     open: Open::I2c(open),
     check: data::check_at::<Params, 0x71>,
     schema: data::schema::<Params>,

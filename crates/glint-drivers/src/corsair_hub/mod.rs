@@ -36,6 +36,7 @@ pub const DRIVER: Driver = Driver {
     release: ReleaseKind::Command,
     cooling: true,
     risk: None,
+    max_fps: 30,
     open: Open::Hid(open),
     check: data::check::<Params>,
     schema: data::schema::<Params>,

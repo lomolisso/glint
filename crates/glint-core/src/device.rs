@@ -20,6 +20,16 @@ pub enum ReleaseKind {
     None,
 }
 
+impl ReleaseKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Command => "command",
+            Self::Snapshot => "snapshot",
+            Self::None => "none",
+        }
+    }
+}
+
 /// What finding out whether the device answers costs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Probe {
@@ -51,6 +61,8 @@ pub struct Driver {
     pub cooling: bool,
     /// A known risk the user must accept by enabling the device, even if it is verified.
     pub risk: Option<&'static str>,
+    /// Frames per second the device and its bus can take. No meaning without lights.
+    pub max_fps: u32,
     pub open: Open,
     /// Checks a data file against the driver's parameters, see [`crate::data::check`].
     pub check: fn(&str) -> std::result::Result<(), String>,
@@ -65,7 +77,13 @@ impl Driver {
             !self.cooling || matches!(self.release, ReleaseKind::Command),
             "a cooling driver must declare ReleaseKind::Command"
         );
+        assert!(self.max_fps > 0, "a driver needs a frame rate");
         self
+    }
+
+    /// Shortest time between two frames.
+    pub fn frame_gap(&self) -> Duration {
+        Duration::from_secs(1) / self.max_fps
     }
 }
 

@@ -73,6 +73,7 @@ const fn driver(open: Open) -> Driver {
         release: ReleaseKind::Command,
         cooling: true,
         risk: None,
+        max_fps: 30,
         open,
         check: data::check::<Params>,
         schema: data::schema::<Params>,

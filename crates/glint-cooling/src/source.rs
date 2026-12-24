@@ -30,6 +30,22 @@ pub enum SourceId {
     Nvidia { index: u32 },
 }
 
+/// Intel processors, as kernel driver and label.
+const INTEL: (&str, &str) = ("coretemp", "Package id 0");
+/// AMD processors.
+const AMD: (&str, &str) = ("k10temp", "Tctl");
+
+/// The sensors of the processors glint knows. A computer has one of them.
+pub fn processors() -> impl Iterator<Item = SourceId> {
+    [INTEL, AMD]
+        .into_iter()
+        .map(|(driver, label)| SourceId::Hwmon {
+            driver: driver.into(),
+            label: label.into(),
+            kind: TempKind::Cpu,
+        })
+}
+
 /// Reads hwmon and NVIDIA sources. Blocks, so only the cooling and lights threads use it, never
 /// a client thread.
 pub struct Reader {
@@ -105,7 +121,7 @@ impl Reader {
     #[cfg(windows)]
     #[expect(clippy::unused_self, reason = "the same signature as on Linux")]
     fn hwmon(&self, driver: &str, label: &str, kind: TempKind) -> Result<Vec<Celsius>, String> {
-        if (driver, label) != ("coretemp", "Package id 0") {
+        if (driver, label) != INTEL {
             return Ok(Vec::new());
         }
         let value = glint_core::windows::pawnio::package_temperature()?;

@@ -35,6 +35,7 @@ Then add the name of the directory to the `drivers!` list in `lib.rs`.
 | `release` | `Command`, `Snapshot` or `None`. Cooling needs `Command`, or it does not compile |
 | `cooling` | Whether the driver controls fans or pumps |
 | `risk` | A known risk the user must accept, or `None` |
+| `max_fps` | How many frames per second the device and its bus can take, 30 if nothing speaks against it |
 | `open` | Builds the device. Must not send anything |
 | `check`, `schema` | `data::check::<Params>` and `data::schema::<Params>` |
 

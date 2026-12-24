@@ -25,6 +25,8 @@ pub const DRIVER: Driver = Driver {
         "OpenRGB warns that early versions of its code for this controller family could damage \
          boards it was not tested on.",
     ),
+    // Every frame has pauses of 52 ms.
+    max_fps: 18,
     open: Open::Hid(open),
     check: data::check::<Params>,
     schema: data::schema::<Params>,

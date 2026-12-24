@@ -30,6 +30,8 @@ pub const DRIVER: Driver = Driver {
     release: ReleaseKind::None,
     cooling: false,
     risk: None,
+    // One module takes two blocks on a slow bus that all modules share.
+    max_fps: 15,
     open: Open::I2c(open),
     check: data::check::<Params>,
     schema: data::schema::<Params>,

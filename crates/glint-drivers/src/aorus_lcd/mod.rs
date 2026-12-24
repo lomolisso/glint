@@ -32,6 +32,7 @@ pub const DRIVER: Driver = Driver {
     release: ReleaseKind::None,
     cooling: false,
     risk: None,
+    max_fps: 30,
     open: Open::I2c(open),
     check: data::check_at::<Params, 0x61>,
     schema: data::schema::<Params>,

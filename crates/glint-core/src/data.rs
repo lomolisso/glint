@@ -62,6 +62,16 @@ pub enum Verification {
     Unverified,
 }
 
+impl Verification {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Hardware => "hardware",
+            Self::Community => "community",
+            Self::Unverified => "unverified",
+        }
+    }
+}
+
 /// Role and limits of one cooling channel.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
@@ -302,6 +312,16 @@ impl Entry {
             text: text.into(),
             local,
         })
+    }
+
+    /// Whether [`Catalog::detect`] can give a device of this file the name.
+    pub fn gives_name(&self, name: &str) -> bool {
+        let Some(rest) = name.strip_prefix(&self.info.id) else {
+            return false;
+        };
+        let number = rest.strip_prefix("-slot").or(rest.strip_prefix('-'));
+        rest.is_empty()
+            || number.is_some_and(|n| n.bytes().all(|b| b.is_ascii_digit() || b == b'-'))
     }
 }
 
@@ -619,5 +639,13 @@ mod tests {
         let names: Vec<_> = detected.iter().map(|d| d.name.as_str()).collect();
         assert_eq!(names, ["toy-hub", "toy-hub-2", "unknown-slot2"]);
         assert!(detected[0].entry.is_some() && detected[2].entry.is_none());
+
+        let entry = detected[0].entry.unwrap();
+        for name in ["toy-hub", "toy-hub-2", "toy-hub-slot2", "toy-hub-slot2-2"] {
+            assert!(entry.gives_name(name), "{name}");
+        }
+        for name in ["toy", "toy-hubs", "toy-hub-xt", "unknown-slot2"] {
+            assert!(!entry.gives_name(name), "{name}");
+        }
     }
 }

@@ -45,7 +45,7 @@ References: OpenRGB and OpenLinkHub. No recording yet.
   before the first color: fixed registers, then an information block with a valid checksum and a
   product number from the data file.
 - 12 LEDs and their checksum need two blocks. If the first fails, glint does not send the second.
-- The bus is shared with the memory temperature sensors, so glint sends at most 30 frames per second.
+- The bus is shared with the memory temperature sensors, so glint sends each module at most 15 frames per second.
 - Release: `none`.
 
 ## `gigabyte-gpu`
