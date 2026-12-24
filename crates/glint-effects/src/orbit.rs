@@ -152,10 +152,11 @@ impl Orbit {
                     if light <= 0.0 {
                         continue;
                     }
-                    let Some(pixel) = pixels.get_mut(at as usize) else {
+                    let pixel = pixels.get_mut(at as usize);
+                    let (Some(pixel), Some(color)) = (pixel, self.colors.get(usize::from(color)))
+                    else {
                         continue;
                     };
-                    let color = self.colors[usize::from(color)];
                     for (below, color) in pixel.iter_mut().zip(color) {
                         *below = (f32::from(*below) * (1.0 - light) + color * light) as u8;
                     }
@@ -189,14 +190,18 @@ fn tail(place: f32) -> f32 {
 }
 
 fn around(colors: &[Rgb]) -> Vec<Rgb> {
-    let white = [Rgb::new(255, 255, 255)];
-    let colors = if colors.is_empty() { &white } else { colors };
+    // Without any colors all are white.
+    let white = Rgb::new(255, 255, 255);
     (0..COLORS)
         .map(|i| {
             let place = i as f64 / COLORS as f64 * colors.len() as f64;
-            let first = place as usize % colors.len();
-            let second = (first + 1) % colors.len();
-            rgb(lerp_color(colors[first], colors[second], place.fract()))
+            let mut from = colors.iter().copied().cycle().skip(place as usize);
+            let (a, b) = (from.next(), from.next());
+            rgb(lerp_color(
+                a.unwrap_or(white),
+                b.unwrap_or(white),
+                place.fract(),
+            ))
         })
         .collect()
 }

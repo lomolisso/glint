@@ -181,9 +181,10 @@ impl Layer {
     fn dot(&mut self, x: i64, y: i64, color: Rgb, opacity: f32) {
         let (width, height) = (i64::from(self.width), i64::from(self.height));
         if (0..width).contains(&x) && (0..height).contains(&y) {
-            let pixel = &mut self.pixels[(y * width + x) as usize];
             // Neighbors may touch. Text and rings never do.
-            if opacity > pixel.1 {
+            if let Some(pixel) = self.pixels.get_mut((y * width + x) as usize)
+                && opacity > pixel.1
+            {
                 *pixel = (color, opacity.min(1.0));
             }
         }
@@ -234,17 +235,15 @@ fn distance((angle, r): (f32, f32), radius: f32, end: f32) -> f32 {
 }
 
 fn gradient(colors: &[Rgb], at: f32) -> Rgb {
-    let Some(last) = colors.len().checked_sub(1) else {
+    let place = at.clamp(0.0, 1.0) * colors.len().saturating_sub(1) as f32;
+    let first = place as usize;
+    let mut from = colors.iter().copied().skip(first);
+    let Some(a) = from.next() else {
         return Rgb::BLACK;
     };
-    let place = at.clamp(0.0, 1.0) * last as f32;
-    let first = (place as usize).min(last);
-    let second = (first + 1).min(last);
-    mix(
-        colors[first],
-        colors[second],
-        f64::from(place) - first as f64,
-    )
+    // The last color has no next one.
+    let b = from.next().unwrap_or(a);
+    mix(a, b, f64::from(place) - first as f64)
 }
 
 /// Glyphs side by side on one line, and their width.

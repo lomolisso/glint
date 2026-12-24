@@ -25,14 +25,17 @@ pub fn lerp(a: f64, b: f64, t: f64) -> f64 {
 }
 
 pub fn lerp_color(a: Rgb, b: Rgb, t: f64) -> Floats {
-    let (a, b) = (floats(a), floats(b));
-    [0, 1, 2].map(|i| lerp(a[i], b[i], t))
+    each(a, b, |a, b| lerp(a, b, t))
 }
 
 /// Like [`lerp_color`], but with the other rounding error that some effects have.
 pub fn weigh_color(a: Rgb, b: Rgb, t: f64) -> Floats {
-    let (a, b) = (floats(a), floats(b));
-    [0, 1, 2].map(|i| a[i] * (1.0 - t) + b[i] * t)
+    each(a, b, |a, b| a * (1.0 - t) + b * t)
+}
+
+/// Joins two colors, one component at a time.
+fn each(a: Rgb, b: Rgb, join: impl Fn(f64, f64) -> f64) -> Floats {
+    [(a.r, b.r), (a.g, b.g), (a.b, b.b)].map(|(a, b)| join(a.into(), b.into()))
 }
 
 /// Mixes, drops the fractions, then dims.
@@ -119,9 +122,9 @@ const PASTEL: [Rgb; 20] = [
 pub fn pastel_rainbow(position: f64) -> Rgb {
     let x = position % 1.0 * PASTEL.len() as f64;
     let i = x as usize;
-    rgb(lerp_color(
-        PASTEL[i],
-        PASTEL[(i + 1) % PASTEL.len()],
-        x.fract(),
-    ))
+    let (Some(&a), Some(&b)) = (PASTEL.get(i), PASTEL.get((i + 1) % PASTEL.len())) else {
+        // Never: `x` is below the length.
+        return Rgb::BLACK;
+    };
+    rgb(lerp_color(a, b, x.fract()))
 }

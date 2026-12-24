@@ -331,7 +331,9 @@ impl Effect {
                 let lit = (progress * count) as usize;
                 leds.fill(Rgb::BLACK);
                 // The reference mixes over 40 LEDs and runs out of range on longer runs.
-                leds[lit] = mix(start, end, (lit as f64 / 40.0).min(1.0), brightness);
+                if let Some(led) = leds.get_mut(lit) {
+                    *led = mix(start, end, (lit as f64 / 40.0).min(1.0), brightness);
+                }
             }
             Kind::Wave => {
                 let shift = millis / (speed * 100.0);
@@ -447,17 +449,20 @@ impl Effect {
 
     /// `at` from 0 to 1. The last stop runs into the first one.
     fn gradient(&self, at: f64) -> [f64; 3] {
+        let [first, .., last] = self.stops.as_slice() else {
+            // `new` takes no single stop.
+            return [0.0; 3];
+        };
         let next = self.stops.partition_point(|s| s.at <= at);
-        let (first, last) = (self.stops[0], self.stops[self.stops.len() - 1]);
-        let (a, b, t) = if next == self.stops.len() {
-            (last, first, (at - last.at) / (1.0 - last.at + first.at))
-        } else if next == 0 {
+        let (before, after) = self.stops.split_at(next);
+        let (a, b, t) = match (before.last(), after.first()) {
+            (Some(a), Some(b)) => (a, b, (at - a.at) / (b.at - a.at)),
+            (Some(_), None) => (last, first, (at - last.at) / (1.0 - last.at + first.at)),
             // The reference shows black before the first stop.
-            let t = (at + 1.0 - last.at) / (1.0 - last.at + first.at);
-            (last, first, t)
-        } else {
-            let (a, b) = (self.stops[next - 1], self.stops[next]);
-            (a, b, (at - a.at) / (b.at - a.at))
+            (None, _) => {
+                let t = (at + 1.0 - last.at) / (1.0 - last.at + first.at);
+                (last, first, t)
+            }
         };
         if a.color == b.color {
             // Rounding would make a color flicker that stands still, and send it again each time.
@@ -468,13 +473,12 @@ impl Effect {
 
     fn heat(&self, degrees: f64) -> [f64; 3] {
         let next = self.stops.partition_point(|s| s.at < degrees);
-        match (next.checked_sub(1), self.stops.get(next)) {
-            (Some(i), Some(b)) => {
-                let a = self.stops[i];
-                lerp_color(a.color, b.color, (degrees - a.at) / (b.at - a.at))
-            }
-            (None, _) => floats(self.stops[0].color),
-            (Some(i), None) => floats(self.stops[i].color),
+        let (below, above) = self.stops.split_at(next);
+        match (below.last(), above.first()) {
+            (Some(a), Some(b)) => lerp_color(a.color, b.color, (degrees - a.at) / (b.at - a.at)),
+            (Some(end), None) | (None, Some(end)) => floats(end.color),
+            // `new` takes no empty list.
+            (None, None) => [0.0; 3],
         }
     }
 }

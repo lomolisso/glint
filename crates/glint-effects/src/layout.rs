@@ -47,12 +47,13 @@ impl Layout {
             };
             let invalid = |problem| Error::Invalid(format!("`{device}`, zone `{zone}`: {problem}"));
 
-            let index = zones
+            let size = zones
                 .iter()
-                .position(|z| z.name == *zone)
-                .ok_or_else(|| invalid("no such zone".into()))?;
-            let offset: usize = zones[..index].iter().map(|z| z.leds).sum();
-            let size = zones[index].leds;
+                .find(|z| z.name == *zone)
+                .ok_or_else(|| invalid("no such zone".into()))?
+                .leds;
+            let before = zones.iter().take_while(|z| z.name != *zone);
+            let offset: usize = before.map(|z| z.leds).sum();
             let leds: Vec<usize> = match *leds {
                 None => (0..size).collect(),
                 Some((first, last)) if first.max(last) >= size => {
@@ -96,7 +97,9 @@ impl Layout {
                 frame.resize(run.frame_len, Rgb::BLACK);
             }
             for (&led, &color) in run.leds.iter().zip(&mut colors) {
-                frame[led] = color;
+                if let Some(place) = frame.get_mut(led) {
+                    *place = color;
+                }
             }
         }
     }
