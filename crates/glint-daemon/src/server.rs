@@ -6,7 +6,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use glint_client::types::{Look, State};
+use glint_client::types::{Look, NewValue, State};
 use glint_client::wire::{self, Call, Reply};
 use glint_core::Rgb;
 use serde::Deserialize;
@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 use crate::lock;
 use crate::mailbox::Mode;
 use crate::panels;
+use crate::settings::{self, Change};
 use crate::shared::{Shared, led_count};
 use crate::sys::{UnixListener, UnixStream, User, identify, is_owner};
 use crate::threads;
@@ -174,6 +175,20 @@ fn invalid(message: impl ToString) -> Failure {
     }
 }
 
+fn not_allowed() -> Failure {
+    Failure {
+        name: format!("{INTERFACE}.NotAllowed"),
+        parameters: json!({}),
+    }
+}
+
+fn no_such_device(device: &str) -> Failure {
+    Failure {
+        name: format!("{INTERFACE}.NoSuchDevice"),
+        parameters: json!({ "device": device }),
+    }
+}
+
 fn service_error(name: &str, parameters: Value) -> Failure {
     Failure {
         name: format!("{SERVICE}.{name}"),
@@ -206,6 +221,20 @@ struct StorePicture {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GetSettings {
+    device: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SetSettings {
+    device: String,
+    values: Vec<NewValue>,
+    store: bool,
+}
+
+#[derive(Deserialize)]
 struct Description {
     interface: String,
 }
@@ -229,10 +258,23 @@ fn answer(shared: &Shared, peer: Peer, call: Call) -> Result<Value, Failure> {
         }
         // These stop or change cooling, or wear out memory, which no theme or script may do.
         (INTERFACE, "Release" | "Resume" | "Reload" | "StorePicture") if !peer.owner => {
-            Err(Failure {
-                name: format!("{INTERFACE}.NotAllowed"),
-                parameters: nothing,
-            })
+            Err(not_allowed())
+        }
+        (INTERFACE, "GetSettings") => {
+            let GetSettings { device } = read(call.parameters)?;
+            settings(shared, &device, None)
+        }
+        (INTERFACE, "SetSettings") => {
+            let SetSettings {
+                device,
+                values,
+                store,
+            } = read(call.parameters)?;
+            if store && !peer.owner {
+                return Err(not_allowed());
+            }
+            let values = values.into_iter().map(|v| (v.name, v.value)).collect();
+            settings(shared, &device, Some(Change { values, store }))
         }
         (INTERFACE, "Release") => {
             shared.change_mode(Mode::Released).map_err(invalid)?;
@@ -281,12 +323,18 @@ fn answer(shared: &Shared, peer: Peer, call: Call) -> Result<Value, Failure> {
     }
 }
 
+fn settings(shared: &Shared, device: &str, change: Option<Change>) -> Result<Value, Failure> {
+    if shared.board.get(device).is_none() {
+        return Err(no_such_device(device));
+    }
+    let settings = settings::ask(shared, device, change).map_err(invalid)?;
+    Ok(json!({ "settings": settings }))
+}
+
 fn set_frame(shared: &Shared, connection: u64, frame: SetFrame) -> Result<(), Failure> {
     let SetFrame { device, colors } = frame;
-    let status = shared.board.get(&device).ok_or_else(|| Failure {
-        name: format!("{INTERFACE}.NoSuchDevice"),
-        parameters: json!({ "device": device }),
-    })?;
+    let status = shared.board.get(&device);
+    let status = status.ok_or_else(|| no_such_device(&device))?;
     if status.device.state != State::Running {
         return Err(invalid(format!("`{device}` is not running")));
     }

@@ -1,0 +1,34 @@
+---
+source: crates/glint-cli/tests/cli.rs
+expression: "[live, unanswered, stored, same, mixed].join(\"\\n\")"
+---
+exit: 0
+--- stdout ---
+Changed.
+--- stderr ---
+dpi: 800 -> 1600
+
+exit: 0
+--- stdout ---
+Nothing was changed.
+--- stderr ---
+dpi: 800 -> 1600
+profile-1.button.back: mouse-back -> key ctrl+c
+The device keeps this without power, and its memory wears out, so do not do it often.
+Do not unplug it meanwhile. Store it? [y/N] 
+exit: 0
+--- stdout ---
+Stored.
+--- stderr ---
+dpi: 800 -> 1600
+profile-1.button.back: mouse-back -> key ctrl+c
+
+exit: 0
+--- stdout ---
+The device has these values already.
+--- stderr ---
+
+exit: 1
+--- stdout ---
+--- stderr ---
+Error: `startup-effect` has no value, expected NAME=VALUE

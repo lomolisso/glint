@@ -650,7 +650,7 @@ impl Store {
 }
 
 /// Writes a file in one step, so a crash never leaves half of it. Creates its folder if needed.
-fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
+pub(crate) fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
     if let Some(folder) = path.parent() {
         private_folder(folder)?;
     }

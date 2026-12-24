@@ -18,13 +18,13 @@ with an interface file that describes every method. The `glint` command uses not
 
 | Through the API | Only in `/etc/glint/config.toml` |
 |---|---|
-| Lights and screens | Which devices glint uses |
+| Lights, screens and settings of devices | Which devices glint uses |
 | Giving control back, taking it again and reading the configuration again, for root only | What is connected to each port |
 | | Curves and speeds |
 
 So a theme or script can never slow a fan down, or accept the risk of a device for you. The API
-reports speeds and temperatures, but has no method to set a speed. No method writes permanent memory
-or names a raw register.
+reports speeds and temperatures, but has no method to set a speed. What writes
+permanent memory is for root only, and no method names a raw register.
 
 ## From a shell
 
@@ -60,8 +60,10 @@ glint.set_look(&look)?;
 | `release`, `resume` | Give control of all devices back, take it again. For root |
 | `reload` | Read the configuration file again. For root |
 | `store_picture` | Write a picture into the memory of a panel, see `storing` of the device for the end. For root |
+| `settings`, `set_settings` | Everything else a device can do, see [Settings of a device](../guide/settings.md). Stored ones for root |
 
-Every call except `set_frame` waits for its answer, at most 30 seconds. `Client::connect` uses the path in the environment
+Every call except `set_frame` waits for its answer, at most 30 seconds.
+`Client::connect` uses the path in the environment
 variable `GLINT_SOCKET` if it is set. The messages of `glint_client::Error` say what to do next.
 
 ## Frames from outside

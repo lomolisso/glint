@@ -14,7 +14,7 @@ use uds_windows::UnixStream;
 #[cfg(windows)]
 use crate::LOG;
 use crate::SOCKET;
-use crate::types::{Device, Look};
+use crate::types::{Device, Look, NewValue, Setting};
 use crate::wire::{self, Call, Reply};
 
 /// Taking control of every device can take several seconds.
@@ -134,6 +134,11 @@ struct Devices {
     devices: Vec<Device>,
 }
 
+#[derive(Deserialize)]
+struct Settings {
+    settings: Vec<Setting>,
+}
+
 impl Client {
     /// Connects to [`socket`].
     pub fn connect() -> Result<Self> {
@@ -219,6 +224,25 @@ impl Client {
     pub fn store_picture(&mut self, device: &str, picture: &str) -> Result<()> {
         let parameters = json!({ "device": device, "picture": picture });
         self.command("StorePicture", parameters)
+    }
+
+    /// What can be chosen on a device besides lights, speeds and pictures.
+    pub fn settings(&mut self, device: &str) -> Result<Vec<Setting>> {
+        let answer: Settings = self.call("GetSettings", json!({ "device": device }))?;
+        Ok(answer.settings)
+    }
+
+    /// Changes settings and returns all of them. `store` allows to change those that the device keeps,
+    /// which is only for root.
+    pub fn set_settings(
+        &mut self,
+        device: &str,
+        values: &[NewValue],
+        store: bool,
+    ) -> Result<Vec<Setting>> {
+        let parameters = json!({ "device": device, "values": values, "store": store });
+        let answer: Settings = self.call("SetSettings", parameters)?;
+        Ok(answer.settings)
     }
 
     fn command(&mut self, method: &str, parameters: Value) -> Result<()> {
@@ -353,6 +377,8 @@ mod tests {
             "Resume",
             "Reload",
             "StorePicture",
+            "GetSettings",
+            "SetSettings",
             "Watch",
         ];
         let (mut client, calls) = server(order.map(answers).to_vec());
@@ -367,6 +393,12 @@ mod tests {
         client.resume().unwrap();
         client.reload().unwrap();
         client.store_picture("card", "/a.gif").unwrap();
+        assert_eq!(client.settings("mouse").unwrap().len(), 1);
+        let value = NewValue {
+            name: "dpi".into(),
+            value: "800".into(),
+        };
+        client.set_settings("mouse", &[value], true).unwrap();
         assert_eq!(client.watch().unwrap().count(), 1);
 
         let calls = calls.join().unwrap();

@@ -8,8 +8,8 @@ use serde_json::{Map, Value, json};
 
 use crate::INTERFACE;
 use crate::types::{
-    Channel, Device, Gauge, Light, Look, Orbit, Overlay, Panel, Role, Screen, Segment, Sensor,
-    SensorRef, State, Stop, Zone,
+    Channel, Device, Gauge, Light, Look, NewValue, Orbit, Overlay, Panel, Role, Screen, Segment,
+    Sensor, SensorRef, Setting, State, Stop, Zone,
 };
 
 #[derive(Debug, Clone, PartialEq)]
@@ -238,7 +238,9 @@ fn types_agree_with_the_interface() {
     interface.compare::<Panel>("Panel");
     interface.compare::<Overlay>("Overlay");
     interface.compare::<Look>("Look");
-    assert_eq!(interface.types.len(), 15, "compare the new type too");
+    interface.compare::<Setting>("Setting");
+    interface.compare::<NewValue>("NewValue");
+    assert_eq!(interface.types.len(), 17, "compare the new type too");
 
     interface.compare_names::<State>("State");
     interface.compare_names::<Segment>("Segment");
@@ -248,6 +250,7 @@ fn types_agree_with_the_interface() {
     interface.compare_names::<Screen>("Screen");
     interface.compare_names::<Panel>("Panel");
     interface.compare_names::<Look>("Look");
+    interface.compare_names::<NewValue>("NewValue");
 
     let Type::Struct(channel) = &interface.types["Channel"] else {
         panic!("Channel is not a struct");

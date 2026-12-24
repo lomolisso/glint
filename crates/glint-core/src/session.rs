@@ -10,7 +10,8 @@ use serde::{Deserialize, Serialize};
 use crate::bus::Found;
 use crate::data::{self, CoolingRule, Detected, Verification};
 use crate::device::{
-    Device, Driver, Info, Lighting, Open, Panel, ReleaseKind, Rpm, Screen, Sensors,
+    Device, Driver, Info, Lighting, Open, Panel, ReleaseKind, Rpm, Screen, Sensors, Setting,
+    Settings, Values,
 };
 use crate::error::{DeviceError, TransportError};
 use crate::transport::{I2cAddress, Io};
@@ -297,6 +298,37 @@ impl Session {
 
     pub fn panel(&mut self) -> Result<Option<&mut dyn Panel>, DeviceError> {
         Ok(self.device()?.panel())
+    }
+
+    fn settings(&mut self) -> Result<&mut dyn Settings, DeviceError> {
+        let settings = self.device()?.settings();
+        settings.ok_or_else(|| DeviceError::Invalid("the device has no settings".into()))
+    }
+
+    /// Empty for a device without settings.
+    pub fn read_settings(&mut self) -> Result<Vec<Setting>, DeviceError> {
+        let settings = self.device()?.settings();
+        settings.map_or(Ok(Vec::new()), |s| s.read())
+    }
+
+    /// Prepares new values. Those that the device keeps need `store`, because its memory wears out
+    /// and the old values are lost. Nothing changes on an error.
+    pub fn start_change(&mut self, values: &Values, store: bool) -> Result<(), DeviceError> {
+        let settings = self.settings()?;
+        for name in values.keys() {
+            let problem = match settings.is_stored(name) {
+                None => "is not a setting of this device",
+                Some(true) if !store => "is kept by the device, so it has to be stored",
+                Some(_) => continue,
+            };
+            return Err(DeviceError::Invalid(format!("`{name}` {problem}")));
+        }
+        settings.start_change(values)
+    }
+
+    /// Does the next piece of the change. `true` when it is complete.
+    pub fn change_step(&mut self) -> Result<bool, DeviceError> {
+        self.settings()?.change_step()
     }
 
     pub fn keepalive_every(&self) -> Option<Duration> {

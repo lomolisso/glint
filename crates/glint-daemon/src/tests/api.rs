@@ -60,12 +60,14 @@ fn every_method_of_the_interface_file_is_served() {
     let names = glint_client::INTERFACE.lines();
     let names = names.filter_map(|l| l.strip_prefix("method ")?.split('(').next());
     let names: Vec<_> = names.collect();
-    assert_eq!(names.len(), 9);
+    assert_eq!(names.len(), 11);
     for name in names {
         let parameters = match name {
             "SetLook" => json!({ "look": {} }),
             "SetFrame" => json!({ "device": "toy-hub", "colors": "000000000000000000" }),
             "StorePicture" => json!({ "device": "toy-hub", "picture": "/x" }),
+            "GetSettings" => json!({ "device": "toy-hub" }),
+            "SetSettings" => json!({ "device": "toy-hub", "values": [], "store": false }),
             _ => Value::Null,
         };
         let reply = client.call(name, parameters);
@@ -168,4 +170,63 @@ fn others_cannot_open_the_socket() {
     let _daemon = start(&rig);
     let info = std::fs::metadata(rig.path("run/glint.sock")).unwrap();
     assert_eq!(info.permissions().mode() & 0o777, 0o660);
+}
+
+#[test]
+fn settings_are_read_changed_and_backed_up() {
+    let rig = Rig::new(&["toy-hub", "toy-screen"]);
+    let _daemon = start(&rig);
+    rig.hardware("toy-hub").chosen = [3, 4];
+    let mut client = Client::new(&rig);
+    let set = |values: &[(&str, &str)], store: bool| {
+        let values = values.iter().map(|(n, v)| json!({ "name": n, "value": v }));
+        json!({ "device": "toy-hub", "values": values.collect::<Vec<_>>(), "store": store })
+    };
+    let chosen = || rig.hardware("toy-hub").chosen;
+    let original = rig.path("state/original-settings/toy-hub.toml");
+
+    for (values, problem) in [
+        (set(&[("group.kept", "9")], false), "has to be stored"),
+        (set(&[("other", "9")], true), "not a setting"),
+        (set(&[("now", "9"), ("group.kept", "x")], true), "no number"),
+    ] {
+        let reply = client.call("SetSettings", values);
+        assert_eq!(reply.error.as_deref(), Some("dev.glint.Control.Invalid"));
+        let message = reply.parameters["message"].as_str().unwrap();
+        assert!(message.contains(problem), "{message}");
+    }
+    let missing = client.call("GetSettings", json!({ "device": "none" }));
+    assert_eq!(
+        missing.error.as_deref(),
+        Some("dev.glint.Control.NoSuchDevice")
+    );
+    assert_eq!(chosen(), [3, 4]);
+
+    let reply = client.call("SetSettings", set(&[("now", "5")], false));
+    assert_eq!(reply.parameters["settings"][0]["value"], "5");
+    assert!(!original.exists(), "nothing was stored");
+
+    for value in ["6", "7"] {
+        let reply = client.call("SetSettings", set(&[("group.kept", value)], true));
+        assert_eq!(reply.parameters["settings"][1]["value"], value);
+    }
+    assert_eq!(chosen(), [5, 7]);
+    let kept = std::fs::read_to_string(&original).unwrap();
+    assert_eq!(kept, "[group]\nkept = \"4\"\n", "the first backup stays");
+
+    let none = client.call("GetSettings", json!({ "device": "toy-screen" }));
+    assert_eq!(none.parameters["settings"], json!([]));
+}
+
+#[test]
+fn a_device_that_fails_during_a_change_gives_an_answer() {
+    let rig = Rig::new(&["toy-light"]);
+    let _daemon = start(&rig);
+    let mut client = Client::new(&rig);
+    rig.hardware("toy-light").broken = vec![14];
+    let values = json!([{ "name": "now", "value": "1" }]);
+    let values = json!({ "device": "toy-light", "values": values, "store": false });
+    let reply = client.call("SetSettings", values);
+    assert_eq!(reply.error.as_deref(), Some("dev.glint.Control.Invalid"));
+    assert_eq!(reply.parameters["message"], "no answer in time");
 }

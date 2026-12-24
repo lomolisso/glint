@@ -18,6 +18,7 @@ pub fn fixtures() -> Vec<Fixture> {
         file: FILE,
         device: || card(REPLY),
         mark,
+        store: None,
     }]
 }
 

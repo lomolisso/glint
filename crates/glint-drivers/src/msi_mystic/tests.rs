@@ -47,6 +47,7 @@ pub fn fixtures() -> Vec<Fixture> {
         file: FILE,
         device: || board(stored_state()),
         mark,
+        store: None,
     }]
 }
 

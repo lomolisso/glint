@@ -1,0 +1,30 @@
+---
+source: crates/glint-cli/tests/cli.rs
+expression: "shown.join(\"\\n\")"
+---
+exit: 0
+--- stdout ---
+dpi = "800"
+startup-effect = "yes"
+
+[profile-1]
+name = "Work"
+
+[profile-1.button]
+back = "mouse-back"
+--- stderr ---
+
+exit: 0
+--- stdout ---
+profile-1.name = Work
+  kept by the device
+  accepts some text
+profile-1.button.back = mouse-back
+  kept by the device
+  accepts some text
+--- stderr ---
+
+exit: 1
+--- stdout ---
+--- stderr ---
+Error: there is no setting `nope`

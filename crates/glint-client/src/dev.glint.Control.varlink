@@ -112,6 +112,12 @@ type Overlay (color: ?string, x: ?int, y: ?int)
 # which get nothing then.
 type Look (lights: []Light, screens: []Screen, panels: []Panel)
 
+# Something else that can be chosen on a device, as text. `accepts` says in words what can be entered.
+# `stored` ones are kept by the device without power.
+type Setting (name: string, value: string, stored: bool, accepts: string)
+
+type NewValue (name: string, value: string)
+
 # Every device of the computer, unsupported ones included.
 method GetDevices() -> (devices: []Device)
 
@@ -141,6 +147,14 @@ method Reload() -> ()
 # kind. For root only, because that memory wears out. Returns when the writing begins. It goes on until
 # `storing` is null, which takes minutes. After an error the device has failed.
 method StorePicture(device: string, picture: string) -> ()
+
+# What can be chosen on a device besides lights, speeds and pictures. Empty if there is nothing.
+method GetSettings(device: string) -> (settings: []Setting)
+
+# Changes settings and returns all of them. Nothing changes if a value is wrong. `store` allows to change
+# those that the device keeps. That is for root only, because the memory wears out. The others last until the
+# device is released.
+method SetSettings(device: string, values: []NewValue, store: bool) -> (settings: []Setting)
 
 error NoSuchDevice (device: string)
 error Invalid (message: string)

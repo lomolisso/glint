@@ -48,6 +48,7 @@ impl Unit {
         self.keep_alive(now)
             || self.show_picture(now)
             || self.store_part(now)
+            || self.answer_request(now)
             || self.show_stats(now)
             || self.show_frame(now)
     }
@@ -344,7 +345,7 @@ impl Unit {
 
     /// Something other than speeds worked. Only a speed ends the count of failures of a device with
     /// cooling.
-    fn worked(&mut self, now: Instant) {
+    pub(super) fn worked(&mut self, now: Instant) {
         self.active(now);
         if let Some(live) = self.live.as_mut().filter(|live| !live.cools) {
             live.keeper.written(now);

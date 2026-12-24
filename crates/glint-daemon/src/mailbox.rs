@@ -10,6 +10,7 @@ use glint_core::{Duty, Rgb};
 use glint_effects::canvas::Canvas;
 
 use crate::lock;
+use crate::settings::Request;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Mode {
@@ -48,6 +49,8 @@ pub struct Mail {
     pub frames: BTreeMap<String, Vec<Rgb>>,
     pub stats: BTreeMap<String, Stats>,
     pub uploads: BTreeMap<String, Upload>,
+    /// In order. A client waits for its answer before it asks again, so they are few.
+    pub requests: BTreeMap<String, Vec<Request>>,
 }
 
 #[derive(Default)]
@@ -111,6 +114,13 @@ impl Mailbox {
     pub fn post_upload(&self, device: &str, upload: Upload) {
         self.change(|state| {
             state.mail.uploads.insert(device.into(), upload);
+        });
+    }
+
+    pub fn post_request(&self, device: &str, request: Request) {
+        self.change(|state| {
+            let requests = &mut state.mail.requests;
+            requests.entry(device.into()).or_default().push(request);
         });
     }
 

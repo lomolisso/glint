@@ -156,11 +156,13 @@ pub fn fixtures() -> Vec<Fixture> {
             file: CORE,
             device: || Model::core().fake(),
             mark,
+            store: None,
         },
         Fixture {
             file: XT,
             device: || Model::xt().fake(),
             mark,
+            store: None,
         },
     ]
 }

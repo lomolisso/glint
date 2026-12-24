@@ -7,8 +7,10 @@
 //! A `Unit` is one device: how it starts, fails, restarts and ends. What it does while it runs is
 //! in `work`, and what is known only as long as a session lasts is in `Live`.
 
+mod settings;
 mod work;
 
+use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -25,6 +27,7 @@ use glint_core::{CoolingChannel, DeviceError, Info, Rgb, Role, TransportError};
 use crate::board::{PanelInfo, SensorReading};
 use crate::config::{Config, DeviceConfig};
 use crate::mailbox::{Mail, Mailbox, Mode, Picture, Stats};
+use crate::settings::Request;
 use crate::shared::Shared;
 use crate::sys;
 
@@ -174,6 +177,7 @@ impl Worker {
             unit.picture = mail.pictures.remove(name).or(unit.picture.take());
             let (duties, frame) = (mail.duties.remove(name), mail.frames.remove(name));
             let stats = mail.stats.remove(name);
+            let requests = mail.requests.remove(name);
             if let Some(live) = &mut unit.live {
                 // Duties for an earlier session may come from temperatures of before a sleep.
                 if let Some(post) = duties.filter(|post| post.session == live.number) {
@@ -181,6 +185,7 @@ impl Worker {
                 }
                 live.frame = frame.or(live.frame.take());
                 live.stats = stats.or(live.stats.take());
+                live.requests.extend(requests.unwrap_or_default());
             }
             if let Some(upload) = mail.uploads.remove(name) {
                 unit.store(now, upload);
@@ -247,6 +252,9 @@ struct Live {
     panel: Option<PanelSettings>,
     /// When the next part of a picture for the panel is due.
     upload_at: Option<Instant>,
+    requests: VecDeque<Request>,
+    /// Who waits for the end of the change that is going on.
+    changing: Option<Request>,
 }
 
 impl Live {
@@ -272,6 +280,8 @@ impl Live {
             stats: None,
             panel: None,
             upload_at: None,
+            requests: VecDeque::new(),
+            changing: None,
             session,
         }
     }

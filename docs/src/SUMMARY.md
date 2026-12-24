@@ -16,6 +16,7 @@
 - [Cooling](guide/cooling.md)
 - [Lighting](guide/lighting.md)
 - [Screens](guide/screens.md)
+- [Settings of a device](guide/settings.md)
 
 # Reference
 

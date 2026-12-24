@@ -18,6 +18,7 @@ pub mod discovery;
 #[path = "windows/discovery.rs"]
 pub mod discovery;
 pub mod error;
+pub mod keys;
 pub mod recording;
 pub mod session;
 #[cfg(any(test, feature = "testing"))]

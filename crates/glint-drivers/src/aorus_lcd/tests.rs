@@ -46,6 +46,7 @@ pub fn fixtures() -> Vec<Fixture> {
         file: FILE,
         device: || panel(FIRMWARE, IDLE),
         mark,
+        store: None,
     }]
 }
 

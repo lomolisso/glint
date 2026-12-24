@@ -2,7 +2,7 @@
 //!
 //! Requests: `01 <mode>`, `02 <channel> <percent>...`, `03 <r g b>...`, `04` speeds,
 //! `05` temperature, `06 <brightness> <rotation>`, `07 <first pixel>`, `08 <on> <layout> <interval>
-//! <shown>...`, `09 <temperature>`, `0a <picture>`. The reply is the command
+//! <shown>...`, `09 <temperature>`, `0a <picture>`, `0d` settings, `0e <setting> <value>`. The reply is the command
 //! and its data, or nothing from a broken device.
 
 use std::collections::{BTreeMap, HashMap};
@@ -17,7 +17,7 @@ use glint_core::bus::{DISPLAY_CLASS, Found, PciId};
 use glint_core::data::Catalog;
 use glint_core::device::{
     Cooling, Lighting, Panel, PanelSettings, PanelSpec, PanelStats, Picture, Progress, Reading,
-    Rpm, Screen, ScreenSettings, SensorInfo, Sensors, Upload, Zone,
+    Rpm, Screen, ScreenSettings, SensorInfo, Sensors, Setting, Settings, Upload, Values, Zone,
 };
 use glint_core::session::Markers;
 use glint_core::testing::Fake;
@@ -69,6 +69,8 @@ pub struct Hardware {
     pub only_full_speed: bool,
     /// The device has found out that only the pump is connected.
     pub found: bool,
+    /// A live setting and a stored one.
+    pub chosen: [u8; 2],
     /// Commands that panic.
     pub panics: Vec<u8>,
 }
@@ -97,6 +99,8 @@ impl Hardware {
             9 => self.stats.push(data[0]),
             10 => self.stored.push(data[0]),
             11 => self.hidden += 1,
+            13 => reply.extend(self.chosen),
+            14 => self.chosen[usize::from(data[0])] = data[1],
             _ => panic!("unknown command {command}"),
         }
         Some(reply)
@@ -110,6 +114,8 @@ struct Toy {
     screen: bool,
     panel: bool,
     upload: Option<Vec<u8>>,
+    /// Settings and values to write.
+    changes: Vec<(u8, u8)>,
 }
 
 impl Toy {
@@ -183,6 +189,49 @@ impl Device for Toy {
 
     fn panel(&mut self) -> Option<&mut dyn Panel> {
         self.panel.then_some(self)
+    }
+
+    fn settings(&mut self) -> Option<&mut dyn Settings> {
+        (!self.screen && !self.panel).then_some(self)
+    }
+}
+
+const SETTINGS: [&str; 2] = ["now", "group.kept"];
+
+impl Settings for Toy {
+    fn read(&mut self) -> Result<Vec<Setting>> {
+        let values = self.request(&[13])?;
+        let settings = SETTINGS.iter().zip(values).map(|(name, value)| Setting {
+            name: (*name).into(),
+            value: value.to_string(),
+            stored: *name == SETTINGS[1],
+            accepts: "0 to 255".into(),
+        });
+        Ok(settings.collect())
+    }
+
+    fn is_stored(&self, name: &str) -> Option<bool> {
+        SETTINGS.contains(&name).then_some(name == SETTINGS[1])
+    }
+
+    fn start_change(&mut self, values: &Values) -> Result<()> {
+        self.changes.clear();
+        for (n, name) in (0..).zip(SETTINGS) {
+            if let Some(value) = values.get(name) {
+                let value = value
+                    .parse()
+                    .map_err(|_| DeviceError::Invalid("no number".into()))?;
+                self.changes.push((n, value));
+            }
+        }
+        Ok(())
+    }
+
+    fn change_step(&mut self) -> Result<bool> {
+        if let Some((setting, value)) = self.changes.pop() {
+            self.request(&[14, setting, value])?;
+        }
+        Ok(self.changes.is_empty())
     }
 }
 
@@ -299,6 +348,7 @@ fn toy(io: Io, file: &str) -> Result<Box<dyn Device>> {
         screen: file.contains("toy-screen"),
         panel: file.contains("toy-panel"),
         upload: None,
+        changes: Vec::new(),
     }))
 }
 

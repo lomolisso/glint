@@ -29,6 +29,7 @@ pub mod owner;
 pub mod panels;
 pub mod release;
 pub mod server;
+pub mod settings;
 pub mod shared;
 pub mod sys;
 mod threads;

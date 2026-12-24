@@ -13,12 +13,13 @@ glint <COMMAND>
 | [`look`](#glint-look) | Yes | Shows or sets what lights and screens do |
 | [`suspend`, `resume`](#glint-suspend-and-glint-resume) | Yes | Gives all devices back, takes them again |
 | [`store`](#glint-store) | Yes | Writes a picture into the memory of a panel |
+| [`settings`](#glint-settings) | Yes | Shows and changes buttons, resolution and other settings of a device |
 | [`reload`](#glint-reload) | Yes | Makes the daemon read its configuration again |
 | [`check`](#glint-check) | No | Checks a data file |
 | [`release`](#glint-release) | No, it must be stopped | Returns devices to their own control after a crash |
 
 Commands that need the daemon work for root and members of the group `glint`, except `suspend`,
-`resume`, `reload` and `store`, which need root. They use the socket in
+`resume`, `reload`, `store` and stored `settings`, which need root. They use the socket in
 the environment variable `GLINT_SOCKET` if it is set, else `/run/glint/glint.sock`.
 
 A command exits with 0 if it worked. Otherwise it prints what went wrong and what to do next.
@@ -161,6 +162,21 @@ $ sudo glint store gigabyte-aorus-rtx-4090-master-lcd wave.gif
 
 Writes a picture into the memory of a panel and waits for the end. Asks first, `--yes` skips the
 question. That memory wears out, see [Store a picture](../guide/screens.md#store-a-picture).
+
+## glint settings
+
+```console
+glint settings <DEVICE> [NAME[=VALUE]]... [--file <FILE>] [--yes]
+```
+
+| Call | Result |
+|---|---|
+| Only the device | Prints all settings as TOML, for `--file` |
+| With names | Shows these settings, or all of a group such as `profile-1`, and what they accept |
+| With `NAME=VALUE` or `--file` | Changes what differs, and shows old and new values |
+
+Settings that the device keeps without power need root. glint asks first, `--yes` skips the question.
+See [Settings of a device](../guide/settings.md).
 
 ## glint reload
 

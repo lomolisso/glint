@@ -11,6 +11,7 @@
 mod client;
 #[cfg(test)]
 mod interface;
+pub mod settings;
 pub mod types;
 pub mod wire;
 

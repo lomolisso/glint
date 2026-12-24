@@ -11,7 +11,8 @@ cannot.
 | A fan never runs below 20 percent | Same. It may stop only if its data file allows it, with evidence |
 | An unknown channel is a pump | You can turn a fan into a pump, never a pump into a fan |
 | A missing or implausible temperature means full speed | No substitute sensor, no assumed value |
-| Nothing is stored permanently in a device, except a picture you store on a screen yourself | The shared test suite fails on any other write to permanent memory |
+| Nothing is stored permanently in a device, unless you ask for it with `glint store` or `glint settings` | The core refuses a stored setting without that permission, and the shared test suite fails on any other write to permanent memory |
+| Stored settings can be restored | The daemon keeps a copy from before the first change, and the test suite interrupts a change at every step |
 | Memory contents and memory power are never touched | Their addresses are blocked in the core |
 | An unverified device gets no bytes | It is not even opened until you enable it |
 

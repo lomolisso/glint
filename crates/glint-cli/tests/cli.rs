@@ -291,3 +291,58 @@ fn a_picture_is_stored_after_a_yes() {
         json!({ "device": "card-lcd", "picture": picture.to_str().unwrap() })
     );
 }
+
+/// Runs `settings` against a mouse. Returns the output and what was set.
+fn settings(args: &[&str]) -> (String, Option<Value>) {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(
+        dir.path().join("new.toml"),
+        "dpi = 1600\n[profile-1]\nname = \"Work\"\n[profile-1.button]\nback = \"key ctrl+c\"\n",
+    )
+    .unwrap();
+    let daemon = daemon(&dir, |_| {
+        let setting = |name: &str, value: &str, stored: bool| json!({ "name": name, "value": value, "stored": stored, "accepts": "some text" });
+        vec![good(json!({ "settings": [
+            setting("dpi", "800", false),
+            setting("profile-1.name", "Work", true),
+            setting("profile-1.button.back", "mouse-back", true),
+            setting("startup-effect", "yes", true),
+        ] }))]
+    });
+    let output = run(&dir, &[&["settings", "mouse"], args].concat());
+    let mut calls = daemon.join().unwrap();
+    assert!(calls[0].method.ends_with("GetSettings"));
+    let set = calls.split_off(1).pop().map(|call| call.parameters);
+    (output, set)
+}
+
+#[test]
+fn settings_are_shown() {
+    let shown = [&[][..], &["profile-1"], &["nope"]].map(|args| {
+        let (output, set) = settings(args);
+        assert_eq!(set, None);
+        output
+    });
+    insta::assert_snapshot!(shown.join("\n"));
+}
+
+#[test]
+fn settings_change_after_a_yes_if_the_device_keeps_them() {
+    let (live, set) = settings(&["dpi=1600", "profile-1.name=Work"]);
+    let expected = json!([{ "name": "dpi", "value": "1600" }]);
+    let set = set.unwrap();
+    assert_eq!((&set["values"], &set["store"]), (&expected, &json!(false)));
+
+    let (unanswered, set) = settings(&["--file", "new.toml"]);
+    assert_eq!(set, None);
+    let (stored, set) = settings(&["--file", "new.toml", "--yes"]);
+    let set = set.unwrap();
+    assert_eq!(set["store"], json!(true));
+    assert_eq!(set["values"].as_array().unwrap().len(), 2);
+
+    let (same, set) = settings(&["dpi=800"]);
+    assert_eq!(set, None);
+    let (mixed, set) = settings(&["dpi=800", "startup-effect"]);
+    assert_eq!(set, None);
+    insta::assert_snapshot!([live, unanswered, stored, same, mixed].join("\n"));
+}

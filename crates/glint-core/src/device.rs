@@ -1,5 +1,6 @@
 //! What a driver provides: one [`Driver`] entry and a [`Device`] with optional capabilities.
 
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use crate::error::DeviceError;
@@ -156,6 +157,10 @@ pub trait Device: Send {
     }
 
     fn panel(&mut self) -> Option<&mut dyn Panel> {
+        None
+    }
+
+    fn settings(&mut self) -> Option<&mut dyn Settings> {
         None
     }
 }
@@ -315,4 +320,34 @@ pub trait Panel {
     fn start_upload(&mut self, upload: Upload) -> Result<()>;
     /// Sends the next part of the upload. To be called again after the time in [`Progress::Busy`].
     fn upload_step(&mut self) -> Result<Progress>;
+}
+
+/// Something a user can choose on a device, as text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Setting {
+    /// Unique on the device. Dots make groups, such as `profile-1.button.back`.
+    pub name: String,
+    pub value: String,
+    /// The device keeps it without power.
+    pub stored: bool,
+    /// What can be entered, in words.
+    pub accepts: String,
+}
+
+/// New values by the name of the setting.
+pub type Values = BTreeMap<String, String>;
+
+/// Everything a user can choose besides colors, speeds and pictures. Reached only through
+/// [`crate::session::Session`], which guards the stored ones.
+pub trait Settings {
+    /// All settings with their current values.
+    fn read(&mut self) -> Result<Vec<Setting>>;
+    /// Whether the device keeps this setting without power. `None` if there is no such setting.
+    fn is_stored(&self, name: &str) -> Option<bool>;
+    /// Checks all values and prepares the change. An error means that nothing changes. Sends no
+    /// write yet. A value that [`Settings::read`] returned is always accepted.
+    fn start_change(&mut self, values: &Values) -> Result<()>;
+    /// Does the next short piece of the change. `true` when it is complete. Only memory that
+    /// differs is written, and it is read back.
+    fn change_step(&mut self) -> Result<bool>;
 }

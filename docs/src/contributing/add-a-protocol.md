@@ -11,7 +11,7 @@ concluded rather than read. These questions decide the design:
 | Question | Why it matters |
 |---|---|
 | How does the device return to its own behavior? | Without an answer the driver cannot control cooling |
-| Which commands write permanent memory? | The driver must never send them |
+| Which commands write permanent memory? | The driver sends them only for a picture or a stored setting that the user asked for |
 | What does it cost to find out whether the device answers? | A probe that writes runs only after an exact match |
 | What happens without traffic? | Decides whether a keepalive is needed |
 | How does the device report an error? | glint checks every reply |
@@ -72,7 +72,8 @@ The suite then checks that:
 - the device is released when any single transfer fails, and nothing follows the release
 - release works after a crash, and twice
 - short or random replies cause no panic
-- no permanent write is ever sent
+- no permanent write is sent, except for the stored setting that the fixture names in `store`
+- that change works again after a failure at any of its steps
 
 Add test vectors for `wire.rs`, and replay a [recording](recordings.md) if you have one.
 

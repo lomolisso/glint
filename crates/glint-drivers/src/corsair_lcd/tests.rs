@@ -16,6 +16,7 @@ pub fn fixtures() -> Vec<Fixture> {
         file: FILE,
         device: silent,
         mark,
+        store: None,
     }]
 }
 

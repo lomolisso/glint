@@ -4,6 +4,7 @@ use super::Fake;
 use crate::data::DeviceInfo;
 use crate::device::{
     Device, Driver, Info, Open, Overlay, PanelSettings, PanelStats, ReleaseKind, ScreenSettings,
+    Values,
 };
 use crate::error::DeviceError;
 use crate::recording::Transfer;
@@ -21,7 +22,7 @@ pub enum Mark {
     Lighting,
     /// The command that gives control back, or the restored snapshot.
     Release,
-    /// Writes flash or other permanent memory. Must never happen.
+    /// Writes flash or other permanent memory. Only [`Fixture::store`] may cause it.
     Persistent,
 }
 
@@ -33,6 +34,8 @@ pub struct Fixture {
     pub device: fn() -> Fake,
     /// Explains a transfer. `None` for queries and other harmless traffic.
     pub mark: fn(&Transfer) -> Option<Mark>,
+    /// A stored setting and a value it does not have yet, for a device with stored settings.
+    pub store: Option<(&'static str, &'static str)>,
 }
 
 /// Runs all checks. A driver without fixtures passes only while its `open` returns
@@ -60,6 +63,9 @@ pub fn run(driver: &Driver, fixtures: Vec<Fixture>) {
         }
         release_after_a_crash(driver, fixture);
         bad_replies(driver, fixture);
+        if let Some(change) = fixture.store {
+            store(driver, fixture, change);
+        }
     }
 }
 
@@ -141,7 +147,89 @@ fn exercise(session: &mut Session, info: &Info) -> Result<Speeds, DeviceError> {
     if session.keepalive_every().is_some() {
         session.keepalive()?;
     }
+    exercise_settings(session)?;
     Ok(requested)
+}
+
+/// Sets every setting to the value it has, which must not write permanent memory.
+fn exercise_settings(session: &mut Session) -> Result<(), DeviceError> {
+    let settings = session.read_settings()?;
+    let all: Values = settings
+        .iter()
+        .map(|s| (s.name.clone(), s.value.clone()))
+        .collect();
+    assert_eq!(all.len(), settings.len(), "names of settings are unique");
+    if settings.is_empty() {
+        return Ok(());
+    }
+    for setting in settings.iter().filter(|s| s.stored) {
+        let change = Values::from([(setting.name.clone(), setting.value.clone())]);
+        let refused = session.start_change(&change, false);
+        assert!(
+            matches!(refused, Err(DeviceError::Invalid(_))),
+            "`{}` was changed without the permission to store",
+            setting.name
+        );
+    }
+    let unknown = Values::from([("no-such-setting".into(), String::new())]);
+    assert!(session.start_change(&unknown, true).is_err());
+    change(session, &all)
+}
+
+fn change(session: &mut Session, values: &Values) -> Result<(), DeviceError> {
+    session.start_change(values, true)?;
+    for _ in 0..1000 {
+        if session.change_step()? {
+            return Ok(());
+        }
+    }
+    panic!("the change never ends");
+}
+
+/// A stored setting is written once, and again after a failure at any point.
+fn store(driver: &Driver, fixture: &Fixture, (name, value): (&str, &str)) {
+    let values = Values::from([(name.into(), value.into())]);
+    let shown = |session: &mut Session| {
+        let settings = session.read_settings().expect("the settings are readable");
+        let setting = settings.into_iter().find(|s| s.name == name);
+        setting.expect("the setting exists").value
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let markers = Markers::new(dir.path()).unwrap();
+    let start = |fake: &Fake| {
+        let handle = handle(driver, fake, fixture.file);
+        let session = Session::start(handle, markers.clone(), roles(fixture.file));
+        session.expect("the device starts").0
+    };
+    let writes = |fake: &Fake| {
+        let marks = marks(fixture, &fake.log());
+        marks.iter().filter(|m| **m == Mark::Persistent).count()
+    };
+
+    let fake = (fixture.device)();
+    let mut session = start(&fake);
+    assert_ne!(shown(&mut session), value, "the fixture has another value");
+    let first = fake.calls();
+    change(&mut session, &values).expect("the change works");
+    let last = fake.calls();
+    let written = writes(&fake);
+    assert!(written > 0, "nothing was stored");
+    assert_eq!(shown(&mut session), value);
+    change(&mut session, &values).expect("the same value again");
+    assert_eq!(writes(&fake), written, "the same value was written twice");
+    drop(session);
+    assert_eq!(shown(&mut start(&fake)), value, "the device forgot it");
+
+    for n in first..last {
+        let fake = (fixture.device)().fail_at(n);
+        let mut session = start(&fake);
+        // The same calls as above.
+        shown(&mut session);
+        let failed = change(&mut session, &values);
+        assert!(failed.is_err(), "the failure of call {n} went unnoticed");
+        change(&mut session, &values).expect("the change works after a failure");
+        assert_eq!(shown(&mut session), value, "after a failure of call {n}");
+    }
 }
 
 fn normal_run(driver: &Driver, fixture: &Fixture) -> usize {

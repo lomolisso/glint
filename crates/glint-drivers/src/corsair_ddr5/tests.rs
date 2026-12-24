@@ -23,6 +23,7 @@ pub fn fixtures() -> Vec<Fixture> {
         file: FILE,
         device: module,
         mark,
+        store: None,
     }]
 }
 

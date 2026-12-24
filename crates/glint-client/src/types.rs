@@ -199,3 +199,21 @@ pub struct Look {
     #[serde(default)]
     pub panels: Vec<Panel>,
 }
+
+/// Something else that can be chosen on a device, as text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Setting {
+    pub name: String,
+    pub value: String,
+    /// The device keeps it without power.
+    pub stored: bool,
+    /// What can be entered, in words.
+    pub accepts: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NewValue {
+    pub name: String,
+    pub value: String,
+}

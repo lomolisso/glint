@@ -1,5 +1,6 @@
 mod look;
 mod scan;
+mod settings;
 mod setup;
 mod status;
 mod store;
@@ -66,6 +67,20 @@ enum Command {
         /// PNG, JPEG or GIF
         file: PathBuf,
         /// Do not ask
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Show or change what else a device can do, such as buttons and resolution
+    Settings {
+        /// Name of the device, as in `glint status`
+        device: String,
+        /// A name alone shows what the setting accepts. Values that the device keeps need root
+        #[arg(value_name = "NAME[=VALUE]")]
+        settings: Vec<String>,
+        /// Change what differs from this file. It looks like the output without arguments
+        #[arg(long)]
+        file: Option<PathBuf>,
+        /// Do not ask before the device stores something
         #[arg(long)]
         yes: bool,
     },
@@ -153,6 +168,16 @@ fn run(command: Command) -> Result<()> {
                 return print("Nothing was written.\n");
             }
             store::run(&mut Client::connect()?, &device, &file)
+        }
+        Command::Settings {
+            device,
+            settings,
+            file,
+            yes,
+        } => {
+            let client = &mut Client::connect()?;
+            let text = settings::run(client, &device, &settings, file.as_deref(), yes)?;
+            print(&text)
         }
         Command::Setup { config, system } => {
             let catalog = catalog()?;

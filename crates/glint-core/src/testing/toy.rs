@@ -214,6 +214,7 @@ pub fn fixture() -> Fixture {
         file: FILE,
         device: fake,
         mark,
+        store: None,
     }
 }
 
