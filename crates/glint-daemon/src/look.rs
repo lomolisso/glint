@@ -609,6 +609,11 @@ impl Store {
             let Some(path) = &mut screen.picture else {
                 continue;
             };
+            // A copy from an earlier look, as `GetLook` hands it out. The user may not be allowed
+            // to read it, and it needs no copy.
+            if self.is_copy(Path::new(path)) {
+                continue;
+            }
             let picture = user
                 .read_picture(Path::new(path))
                 .map_err(|e| format!("{path}: {e}"))?;
@@ -618,6 +623,17 @@ impl Store {
             *path = copy.to_string_lossy().into();
         }
         Ok(look)
+    }
+
+    /// A picture this store made: a file named by its hash, right in the folder of pictures.
+    fn is_copy(&self, path: &Path) -> bool {
+        let named = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|name| name.len() == 16 && name.bytes().all(|b| b.is_ascii_hexdigit()));
+        named
+            && path.parent() == Some(self.pictures().as_path())
+            && fs::symlink_metadata(path).is_ok_and(|m| m.is_file())
     }
 
     /// Removes pictures that the look does not use.
@@ -731,4 +747,32 @@ fn read_picture(path: &Path) -> Result<Vec<u8>, String> {
         return Err(format!("larger than {} MiB", MAX_PICTURE >> 20));
     }
     Ok(picture)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `glint color` sends back the look it got, with the paths of the copies, which the user
+    /// may not read. Those are kept as they are.
+    #[test]
+    fn copies_are_recognized() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store(dir.path().into(), RandomState::new());
+        let copy = store.pictures().join("0123456789abcdef");
+        replace(&copy, b"picture").unwrap();
+        assert!(store.is_copy(&copy));
+
+        let lookalikes = [
+            store.pictures().join("../pictures/0123456789abcdef"),
+            store.pictures().join("0123456789abcdeg"),
+            store.pictures().join("0123456789abcde"),
+            store.pictures().join("fedcba9876543210"),
+            dir.path().join("0123456789abcdef"),
+        ];
+        fs::write(dir.path().join("0123456789abcdef"), b"elsewhere").unwrap();
+        for path in lookalikes {
+            assert!(!store.is_copy(&path), "{}", path.display());
+        }
+    }
 }
