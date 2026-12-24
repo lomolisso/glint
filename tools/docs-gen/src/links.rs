@@ -1,4 +1,5 @@
-//! Finds internal links of a built book that lead nowhere. mdBook does not check them.
+//! Finds internal links of a built book that lead nowhere, and includes that mdBook could not fill
+//! in. mdBook does not check links, and only logs a missing include.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -9,7 +10,7 @@ use anyhow::{Context, Result, ensure};
 /// Every file of a book by its path in the book. Only pages have their text.
 type Files = BTreeMap<PathBuf, String>;
 
-/// One line per broken link, as page and target.
+/// One line per broken link or include, as page and target.
 pub fn broken(book: &Path) -> Result<Vec<String>> {
     let mut files = Files::new();
     read(book, book, &mut files)?;
@@ -49,6 +50,11 @@ fn search(files: &Files) -> Vec<String> {
             if !external && !leads_somewhere(files, page, link) {
                 broken.push(format!("{}: {link}", page.display()));
             }
+        }
+        // mdBook leaves the text of an include in the page if it cannot read the file.
+        for rest in html.split("{{#").skip(1) {
+            let include = rest.split(['}', '\n']).next().unwrap_or_default();
+            broken.push(format!("{}: {{{{#{include}}}}}", page.display()));
         }
     }
     broken
@@ -94,6 +100,20 @@ fn resolve(page: &Path, file: &str) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn includes_that_were_not_filled_in_are_found() {
+        let page = "<p>{{#include ../a.toml}}</p>\n<pre>{{#include b.toml:2:}}\n</pre> {#id} {{x}}";
+        let files = [("index.html", "<p>x</p>"), ("guide/a.html", page)];
+        let files = files.map(|(path, text)| (path.into(), text.into()));
+        assert_eq!(
+            search(&files.into()),
+            [
+                "guide/a.html: {{#include ../a.toml}}",
+                "guide/a.html: {{#include b.toml:2:}}",
+            ]
+        );
+    }
 
     #[test]
     fn broken_links_are_found() {

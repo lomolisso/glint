@@ -28,7 +28,7 @@ jobs:
       - name: Write the hardware page
         run: cargo run --locked -p glint-docs-gen
       - run: mdbook build docs
-      - name: Look for broken links
+      - name: Look for broken links and includes
         run: cargo run --locked -p glint-docs-gen -- check docs/book
       - uses: actions/upload-pages-artifact@v4
         with:

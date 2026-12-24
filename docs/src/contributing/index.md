@@ -47,7 +47,7 @@ $ mdbook serve docs
 The second command writes the [supported hardware](../hardware.md) page from the data files. It is not
 part of the repository, so run it before the first build and after a change in `devices/`.
 
-Before a pull request, look for broken links:
+Before a pull request, look for broken links and includes:
 
 ```console
 $ mdbook build docs

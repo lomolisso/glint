@@ -1,7 +1,7 @@
-//! Writes the supported hardware page from the data files, and checks the links of the built book.
+//! Writes the supported hardware page from the data files, and checks the built book.
 //!
 //! `glint-docs-gen` writes `docs/src/hardware.md`. `glint-docs-gen check docs/book` looks for
-//! broken internal links.
+//! broken internal links and includes.
 
 mod links;
 mod page;
@@ -37,7 +37,7 @@ fn write_page() -> Result<()> {
 fn check(book: &Path) -> Result<()> {
     let broken = links::broken(book)?;
     if !broken.is_empty() {
-        bail!("broken links:\n{}", broken.join("\n"));
+        bail!("broken links or includes:\n{}", broken.join("\n"));
     }
     Ok(())
 }
