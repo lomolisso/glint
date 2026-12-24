@@ -594,6 +594,27 @@ fn lights_on_the_bus_wait_while_a_picture_is_stored() {
 }
 
 #[test]
+fn lights_on_the_bus_go_on_after_a_panel_is_disabled_while_it_stores() {
+    let rig = Rig::new(&["toy-panel", "toy-light"]);
+    let (mut bench, _) = started(&rig);
+    let picture = rig.path("red.png");
+    fs::write(&picture, RED_DOT).unwrap();
+    let path = picture.to_str().unwrap();
+    panels::store(&bench.shared, User::me(), "toy-panel", path).unwrap();
+    bench.settle();
+    assert_eq!(bench.status("toy-panel").storing, Some(50));
+
+    rig.configure("[devices.toy-panel]\nenabled = false\n[devices.toy-light]\nenabled = true");
+    bench.shared.reload().unwrap();
+    bench.pass(Duration::from_secs(1));
+    assert_eq!(bench.state("toy-panel"), State::Disabled);
+    let frame = vec![Rgb::new(9, 9, 9); bench.status("toy-light").zones[0].leds as usize];
+    bench.mailbox.post_frame("toy-light", frame);
+    bench.settle();
+    assert_eq!(rig.hardware("toy-light").leds.first(), Some(&9));
+}
+
+#[test]
 fn a_picture_that_fails_is_reported() {
     let rig = Rig::new(&["toy-panel"]);
     let (mut bench, _) = started(&rig);

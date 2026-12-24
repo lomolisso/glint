@@ -370,3 +370,50 @@ fn a_bad_picture_is_not_the_fault_of_the_screen() {
     assert_eq!(rig.hardware("toy-screen").pictures, [20]);
     assert_eq!(rig.hardware("toy-screen").settings, [40, 1]);
 }
+
+fn frame(bench: &Bench, device: &str, red: u8) -> Vec<Rgb> {
+    let leds = bench
+        .status(device)
+        .zones
+        .iter()
+        .map(|z| z.leds)
+        .sum::<u32>();
+    vec![Rgb::new(red, 0, 0); leds as usize]
+}
+
+/// Two devices on one bus, where a frame takes as long as the pause between two of them.
+#[test]
+fn devices_on_one_bus_take_turns() {
+    let rig = Rig::new(&["toy-light", "toy-hub"]);
+    let mut bench = rig.bench();
+    bench.settle();
+    let mut seen = [0, 0];
+    for red in 1..=10 {
+        for device in ["toy-light", "toy-hub"] {
+            bench.mailbox.post_frame(device, frame(&bench, device, red));
+        }
+        bench.now += Duration::from_millis(34);
+        bench.worker.turn(bench.now);
+        for (device, seen) in ["toy-light", "toy-hub"].iter().zip(&mut seen) {
+            *seen += usize::from(rig.hardware(device).leds.first() == Some(&red));
+        }
+    }
+    assert!(seen.iter().all(|n| *n >= 4), "{seen:?}");
+}
+
+/// Whatever the other devices of the bus have to do.
+#[test]
+fn speeds_go_before_the_lights_of_other_devices() {
+    let rig = Rig::new(&["toy-light", "toy-hub"]);
+    let mut bench = rig.bench();
+    bench.settle();
+    bench.pass(Duration::from_millis(100));
+    let light = frame(&bench, "toy-light", 9);
+    bench.mailbox.post_frame("toy-light", light);
+    bench.post(70.0, 40.0);
+    bench.worker.turn(bench.now);
+    assert_eq!(duties(&rig), [70, 40]);
+    assert!(rig.hardware("toy-light").leds.is_empty());
+    bench.settle();
+    assert_eq!(rig.hardware("toy-light").leds.first(), Some(&9));
+}
