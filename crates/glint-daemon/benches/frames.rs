@@ -4,13 +4,19 @@
 use std::hint::black_box;
 use std::time::{Duration, Instant};
 
-use glint_core::{Frame, Rgb};
+use glint_core::{Area, Frame, Rgb};
 use glint_drivers::corsair_lcd::wire;
 use glint_effects::effect::{Effect, EffectConfig, Stop};
 use glint_effects::gauge::{Gauge, Layer};
 use glint_effects::orbit::Orbit;
 
 const SIDE: u16 = 480;
+const ALL: Area = Area {
+    x: 0,
+    y: 0,
+    width: SIDE,
+    height: SIDE,
+};
 const ROUNDS: usize = 7;
 const FRAMES: u32 = 90;
 /// The cooler screen runs at 30 frames per second, so this many ms per frame is 1% of a core.
@@ -40,25 +46,25 @@ fn main() {
     });
     time("orbit draw", |i| {
         let mut frame = Frame::solid(SIDE, SIDE, Rgb::BLACK);
-        orbit.draw(at(i), round, &mut frame);
+        orbit.draw(at(i), round, ALL, &mut frame);
         black_box(frame);
     });
     time("gauge layer draw", |_| {
         let mut frame = Frame::solid(SIDE, SIDE, Rgb::BLACK);
-        layer.draw(&mut frame);
+        layer.draw(ALL, &mut frame);
         black_box(frame);
     });
     let mut shown = Frame::solid(SIDE, SIDE, Rgb::BLACK);
-    orbit.draw(at(40), round, &mut shown);
-    layer.draw(&mut shown);
+    orbit.draw(at(40), round, ALL, &mut shown);
+    layer.draw(ALL, &mut shown);
     time("jpeg encode", |_| {
-        black_box(wire::jpeg(&shown.rgb, SIDE).unwrap());
+        black_box(wire::jpeg(&shown.rgb, (SIDE, SIDE)).unwrap());
     });
     time("screen frame, all steps", |i| {
         let mut frame = Frame::solid(SIDE, SIDE, Rgb::BLACK);
-        orbit.draw(at(i), round, &mut frame);
-        layer.draw(&mut frame);
-        let jpeg = wire::jpeg(&frame.rgb, SIDE).unwrap();
+        orbit.draw(at(i), round, ALL, &mut frame);
+        layer.draw(ALL, &mut frame);
+        let jpeg = wire::jpeg(&frame.rgb, (SIDE, SIDE)).unwrap();
         black_box(wire::packets(&jpeg).count());
     });
 

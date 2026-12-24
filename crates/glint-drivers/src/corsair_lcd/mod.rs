@@ -8,9 +8,9 @@ mod cache;
 pub mod wire;
 
 use glint_core::data;
-use glint_core::device::{Screen, ScreenSettings};
+use glint_core::device::{Picture, Screen, ScreenSettings};
 use glint_core::transport::HidIo;
-use glint_core::{Device, DeviceError, Driver, Frame, Info, Open, Probe, ReleaseKind};
+use glint_core::{Device, DeviceError, Driver, Info, Open, Probe, ReleaseKind};
 
 pub const DRIVER: Driver = Driver {
     protocol: "corsair-lcd",
@@ -124,30 +124,17 @@ impl Screen for Lcd {
         self.set_rotation()
     }
 
-    fn show_again(&mut self, key: u64) -> Result<bool, DeviceError> {
-        match self.jpegs.get(key) {
-            Some(jpeg) => self.send_jpeg(&jpeg).map(|()| true),
-            None => Ok(false),
-        }
-    }
-
-    fn show(&mut self, frame: &Frame, key: Option<u64>) -> Result<(), DeviceError> {
-        let size = usize::from(self.size);
-        if (frame.width, frame.height) != (self.size, self.size)
-            || frame.rgb.len() != size * size * 3
-        {
+    fn show(&mut self, picture: &dyn Picture) -> Result<(), DeviceError> {
+        let (size, (width, height)) = (self.size, picture.size());
+        if (width, height) != (size, size) {
             return Err(DeviceError::Invalid(format!(
-                "a frame must be {size}x{size} pixels, not {}x{} with {} bytes",
-                frame.width,
-                frame.height,
-                frame.rgb.len()
+                "a picture must have {size}x{size} pixels, not {width}x{height}"
             )));
         }
-        let jpeg = wire::jpeg(&frame.rgb, self.size)
-            .map_err(|e| DeviceError::Invalid(format!("JPEG: {e}")))?;
-        if let Some(key) = key {
-            self.jpegs.add(key, &jpeg);
-        }
+        let jpeg = match picture.key().and_then(|key| self.jpegs.get(key)) {
+            Some(jpeg) => jpeg,
+            None => self.jpegs.add(picture)?,
+        };
         self.send_jpeg(&jpeg)
     }
 

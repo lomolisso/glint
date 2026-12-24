@@ -4,7 +4,7 @@
 use std::f32::consts::{PI, TAU};
 use std::time::Duration;
 
-use glint_core::{Frame, Rgb};
+use glint_core::{Area, Frame, Rgb};
 
 use crate::color::{lerp_color, rgb};
 
@@ -48,9 +48,11 @@ const GLOW_LIGHT: f32 = 0.28;
 /// Light of the circle that a line runs on.
 const REST: f32 = 0.07;
 
-/// The pixels near a track, as columns that the drawing reads one after another.
-#[derive(Debug, Default)]
+/// The pixels near a track in one cell of the screen, as columns that the drawing reads one after
+/// another.
+#[derive(Debug)]
 struct Spots {
+    cell: Area,
     at: Vec<u32>,
     /// Share of the circle from the top, clockwise.
     turn: Vec<f32>,
@@ -61,8 +63,10 @@ struct Spots {
 
 #[derive(Debug)]
 pub struct Orbit {
+    width: u16,
     side: f32,
-    tracks: Vec<Spots>,
+    /// By track.
+    tracks: Vec<Vec<Spots>>,
     /// The colors around the circle, the last one runs back into the first. As floats, ready to mix.
     colors: Vec<[f32; 3]>,
 }
@@ -72,17 +76,25 @@ const COLORS: usize = 256;
 const _: () = assert!(COLORS == 256);
 /// Spots drawn as one piece.
 const CHUNK: usize = 512;
+/// Width and height of a cell. Drawing an area skips all cells outside of it.
+const CELL: (u16, u16) = (80, 32);
 
 impl Orbit {
     pub fn new(colors: &[Rgb], width: u16, height: u16) -> Self {
         let side = f32::from(width.min(height));
         let (cx, cy) = (f32::from(width) / 2.0, f32::from(height) / 2.0);
-        let spots = |track: &Track| {
+        let spots = |track: &Track, cell: Area| {
             let (radius, half) = (track.radius * side, track.width * side / 2.0);
             let reach = half * 2.0 * GLOW;
-            let mut spots = Spots::default();
-            for y in 0..height {
-                for x in 0..width {
+            let mut spots = Spots {
+                cell,
+                at: Vec::new(),
+                turn: Vec::new(),
+                line: Vec::new(),
+                glow: Vec::new(),
+            };
+            for y in cell.y..height.min(cell.y + cell.height) {
+                for x in cell.x..width.min(cell.x + cell.width) {
                     let (dx, dy) = (f32::from(x) + 0.5 - cx, f32::from(y) + 0.5 - cy);
                     let away = (dx.hypot(dy) - radius).abs();
                     if away < half + reach {
@@ -98,9 +110,24 @@ impl Orbit {
             }
             spots
         };
+        let rows = (0..height).step_by(CELL.1.into());
+        let cells = rows.flat_map(|y| {
+            let columns = (0..width).step_by(CELL.0.into());
+            columns.map(move |x| Area {
+                x,
+                y,
+                width: CELL.0,
+                height: CELL.1,
+            })
+        });
+        let track = |track| {
+            let cells = cells.clone().map(|cell| spots(track, cell));
+            cells.filter(|spots| !spots.at.is_empty()).collect()
+        };
         Self {
+            width,
             side,
-            tracks: TRACKS.iter().map(spots).collect(),
+            tracks: TRACKS.iter().map(track).collect(),
             colors: around(colors)
                 .iter()
                 .map(|c| [c.r, c.g, c.b].map(f32::from))
@@ -108,13 +135,14 @@ impl Orbit {
         }
     }
 
-    /// Adds the lines to a picture of the same size. `round` is how long one round takes.
-    pub fn draw(&self, time: Duration, round: Duration, frame: &mut Frame) {
+    /// Adds the lines to this area of a picture. `round` is how long one round takes.
+    pub fn draw(&self, time: Duration, round: Duration, area: Area, frame: &mut Frame) {
+        let whole_rows = (area.x, area.y, area.width) == (0, 0, self.width);
         let turns = time.as_secs_f64() / round.as_secs_f64().max(0.1);
         let (pixels, _) = frame.rgb.as_chunks_mut::<3>();
         // The colors circle too, so a line changes its color on the way.
         let shift = turns.fract() as f32;
-        for (track, spots) in TRACKS.iter().zip(&self.tracks) {
+        for (track, cells) in TRACKS.iter().zip(&self.tracks) {
             let moved = (turns * track.rounds).rem_euclid(1.0) as f32 + track.start;
             let pixels_long = track.length * TAU * track.radius * self.side;
             let per_reach = 1.0 / (track.width * self.side * GLOW);
@@ -124,10 +152,13 @@ impl Orbit {
             // A piece at a time: first the light and the color of each spot, without branches, so
             // that the compiler works on several spots at once; then the lit ones are mixed in.
             let (mut lights, mut colors) = ([0.0; CHUNK], [0; CHUNK]);
-            let pieces = spots.turn.chunks(CHUNK).zip(spots.line.chunks(CHUNK));
-            let pieces = pieces
-                .zip(spots.glow.chunks(CHUNK))
-                .zip(spots.at.chunks(CHUNK));
+            let cells = cells.iter().filter(|spots| spots.cell.overlaps(area));
+            let pieces = cells.flat_map(|spots| {
+                let pieces = spots.turn.chunks(CHUNK).zip(spots.line.chunks(CHUNK));
+                pieces
+                    .zip(spots.glow.chunks(CHUNK))
+                    .zip(spots.at.chunks(CHUNK))
+            });
             for (((turns, lines), glows), ats) in pieces {
                 let columns = turns.iter().zip(lines).zip(glows);
                 for (light, ((&turn, &line), &glow)) in lights.iter_mut().zip(columns) {
@@ -153,7 +184,11 @@ impl Orbit {
                     if light <= 0.0 {
                         continue;
                     }
-                    let pixel = pixels.get_mut(at as usize);
+                    let place = match whole_rows {
+                        true => Some(at as usize),
+                        false => area.place(at as usize, self.width),
+                    };
+                    let pixel = place.and_then(|place| pixels.get_mut(place));
                     let (Some(pixel), Some(color)) = (pixel, self.colors.get(usize::from(color)))
                     else {
                         continue;
@@ -218,7 +253,8 @@ mod tests {
     fn frame(colors: &[Rgb], millis: u64) -> Frame {
         let mut frame = Frame::solid(120, 120, Rgb::BLACK);
         let orbit = Orbit::new(colors, 120, 120);
-        orbit.draw(Duration::from_millis(millis), ROUND, &mut frame);
+        let all = Area::all((120, 120));
+        orbit.draw(Duration::from_millis(millis), ROUND, all, &mut frame);
         frame
     }
 
@@ -251,7 +287,8 @@ mod tests {
     #[test]
     fn the_center_stays_free_and_the_picture_visible() {
         let mut below = Frame::solid(120, 120, Rgb::new(1, 2, 3));
-        Orbit::new(&[RED], 120, 120).draw(ROUND, ROUND, &mut below);
+        let all = Area::all((120, 120));
+        Orbit::new(&[RED], 120, 120).draw(ROUND, ROUND, all, &mut below);
         let center = (60 * 120 + 60) * 3;
         assert_eq!(below.rgb[center..center + 3], [1, 2, 3]);
         assert_eq!(below.rgb[..3], [1, 2, 3]);
@@ -262,12 +299,15 @@ mod tests {
     fn reference(orbit: &Orbit, time: Duration, round: Duration, frame: &mut Frame) {
         let turns = time.as_secs_f64() / round.as_secs_f64().max(0.1);
         let (pixels, _) = frame.rgb.as_chunks_mut::<3>();
-        for (track, spots) in TRACKS.iter().zip(&orbit.tracks) {
+        for (track, cells) in TRACKS.iter().zip(&orbit.tracks) {
             let moved = (turns * track.rounds).rem_euclid(1.0) as f32 + track.start;
             let pixels_long = track.length * TAU * track.radius * orbit.side;
             let reach = track.width * orbit.side * GLOW;
             let shift = turns.fract() as f32;
-            for i in 0..spots.at.len() {
+            for (spots, i) in cells
+                .iter()
+                .flat_map(|s| (0..s.at.len()).map(move |i| (s, i)))
+            {
                 let (turn, glow) = (spots.turn[i], spots.glow[i]);
                 let Some(pixel) = pixels.get_mut(spots.at[i] as usize) else {
                     continue;
@@ -316,7 +356,7 @@ mod tests {
         for millis in (0..9_000).step_by(37) {
             let time = Duration::from_millis(millis);
             let (mut fast, mut slow) = (below.clone(), below.clone());
-            orbit.draw(time, round, &mut fast);
+            orbit.draw(time, round, Area::all((480, 480)), &mut fast);
             reference(&orbit, time, round, &mut slow);
             for (a, b) in fast.rgb.iter().zip(&slow.rgb) {
                 values += 1;
@@ -336,10 +376,11 @@ mod tests {
             let orbit = Orbit::new(&[], width, height);
             for (time, round) in [(Duration::MAX, Duration::ZERO), (Duration::ZERO, ROUND)] {
                 let mut frame = Frame::solid(width, height, Rgb::BLACK);
-                orbit.draw(time, round, &mut frame);
+                orbit.draw(time, round, Area::all((width, height)), &mut frame);
             }
             // A picture of another size is no panic either.
-            orbit.draw(ROUND, ROUND, &mut Frame::solid(2, 2, Rgb::BLACK));
+            let all = Area::all((width, height));
+            orbit.draw(ROUND, ROUND, all, &mut Frame::solid(2, 2, Rgb::BLACK));
         }
     }
 }

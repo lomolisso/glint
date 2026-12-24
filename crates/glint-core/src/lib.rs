@@ -29,4 +29,4 @@ pub mod windows;
 
 pub use device::{Device, Driver, Info, Open, Probe, ReleaseKind};
 pub use error::{DeviceError, TransportError};
-pub use types::{Celsius, CoolingChannel, Duty, Frame, Rgb, Role, TempKind};
+pub use types::{Area, Celsius, CoolingChannel, Duty, Frame, Rgb, Role, TempKind};

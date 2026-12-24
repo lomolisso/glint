@@ -16,14 +16,14 @@ use glint_client::types::{self, State};
 use glint_core::bus::{DISPLAY_CLASS, Found, PciId};
 use glint_core::data::Catalog;
 use glint_core::device::{
-    Cooling, Lighting, Panel, PanelSettings, PanelSpec, PanelStats, Progress, Reading, Rpm, Screen,
-    ScreenSettings, SensorInfo, Sensors, Upload, Zone,
+    Cooling, Lighting, Panel, PanelSettings, PanelSpec, PanelStats, Picture, Progress, Reading,
+    Rpm, Screen, ScreenSettings, SensorInfo, Sensors, Upload, Zone,
 };
 use glint_core::session::Markers;
 use glint_core::testing::Fake;
 use glint_core::transport::{HidIo, I2cIo, Io};
 use glint_core::{
-    Celsius, Device, DeviceError, Driver, Duty, Frame, Info, Open, ReleaseKind, Rgb, TempKind,
+    Area, Celsius, Device, DeviceError, Driver, Duty, Info, Open, ReleaseKind, Rgb, TempKind,
     TransportError,
 };
 
@@ -232,7 +232,8 @@ impl Screen for Toy {
             .map(drop)
     }
 
-    fn show(&mut self, frame: &Frame, _key: Option<u64>) -> Result<()> {
+    fn show(&mut self, picture: &dyn Picture) -> Result<()> {
+        let frame = picture.draw(Area::all(picture.size()));
         if frame.rgb[0] == 13 {
             return Err(DeviceError::Invalid("too large as JPEG".into()));
         }

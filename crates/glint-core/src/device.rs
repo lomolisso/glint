@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use crate::error::DeviceError;
 use crate::transport::{HidIo, I2cIo};
-use crate::types::{Celsius, Duty, Frame, Implausible, Rgb, TempKind};
+use crate::types::{Area, Celsius, Duty, Frame, Implausible, Rgb, TempKind};
 
 type Result<T> = std::result::Result<T, DeviceError>;
 
@@ -203,16 +203,36 @@ pub struct ScreenSettings {
     pub rotation: u8,
 }
 
+/// A picture that is only drawn as far as a driver needs it. One that keeps nothing just calls
+/// [`Picture::draw`] with the whole area.
+pub trait Picture {
+    fn size(&self) -> (u16, u16);
+    fn draw(&self, area: Area) -> Frame;
+    /// Pictures with the same key are equal. `None` if this one hardly comes back.
+    fn key(&self) -> Option<u64> {
+        None
+    }
+    /// Pictures with the same key here are equal outside of their areas.
+    fn base(&self) -> Option<(u64, Area)> {
+        None
+    }
+}
+
+impl Picture for Frame {
+    fn size(&self) -> (u16, u16) {
+        (self.width, self.height)
+    }
+
+    fn draw(&self, area: Area) -> Frame {
+        self.crop(area)
+    }
+}
+
 /// A screen that takes pictures without writing flash.
 pub trait Screen {
     fn configure(&mut self, settings: ScreenSettings) -> Result<()>;
-    /// The frame must have the size in [`Info::screen`]. One with a key may come back, and two frames
-    /// with the same key are equal.
-    fn show(&mut self, frame: &Frame, key: Option<u64>) -> Result<()>;
-    /// Shows the frame with this key if the driver kept it. After `false`, [`Screen::show`] follows.
-    fn show_again(&mut self, _key: u64) -> Result<bool> {
-        Ok(false)
-    }
+    /// The picture must have the size in [`Info::screen`].
+    fn show(&mut self, picture: &dyn Picture) -> Result<()>;
     /// Back to what the screen shows by itself. [`Screen::configure`] comes before the next picture.
     fn hide(&mut self) -> Result<()>;
 }

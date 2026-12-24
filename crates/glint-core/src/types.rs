@@ -67,7 +67,81 @@ pub struct Frame {
     pub rgb: Vec<u8>,
 }
 
+/// A part of a picture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Area {
+    pub x: u16,
+    pub y: u16,
+    pub width: u16,
+    pub height: u16,
+}
+
+impl Area {
+    pub fn all((width, height): (u16, u16)) -> Self {
+        let (x, y) = (0, 0);
+        Self {
+            x,
+            y,
+            width,
+            height,
+        }
+    }
+
+    pub fn overlaps(self, other: Self) -> bool {
+        self.x < other.x + other.width
+            && other.x < self.x + self.width
+            && self.y < other.y + other.height
+            && other.y < self.y + self.height
+    }
+
+    /// The smallest area with both.
+    pub fn union(self, other: Self) -> Self {
+        let (x, y) = (self.x.min(other.x), self.y.min(other.y));
+        let right = (self.x + self.width).max(other.x + other.width);
+        let bottom = (self.y + self.height).max(other.y + other.height);
+        Self {
+            x,
+            y,
+            width: right - x,
+            height: bottom - y,
+        }
+    }
+
+    /// The smallest area with this one whose borders are multiples of `width` and `height`.
+    pub fn snap(self, width: u16, height: u16) -> Self {
+        let (x, y) = (self.x / width * width, self.y / height * height);
+        Self {
+            x,
+            y,
+            width: (self.x + self.width).next_multiple_of(width) - x,
+            height: (self.y + self.height).next_multiple_of(height) - y,
+        }
+    }
+
+    /// The place in this area of the pixel `at` of a picture that is `across` pixels wide.
+    pub fn place(self, at: usize, across: u16) -> Option<usize> {
+        let across = usize::from(across).max(1);
+        let x = (at % across).checked_sub(self.x.into())?;
+        let y = (at / across).checked_sub(self.y.into())?;
+        let width = usize::from(self.width);
+        (x < width && y < self.height.into()).then_some(y * width + x)
+    }
+}
+
 impl Frame {
+    pub fn crop(&self, area: Area) -> Self {
+        let across = usize::from(self.width) * 3;
+        let left = usize::from(area.x) * 3;
+        let rows = self.rgb.chunks(across.max(1));
+        let rows = rows.skip(area.y.into()).take(area.height.into());
+        let rows = rows.filter_map(|row| row.get(left..left + usize::from(area.width) * 3));
+        Self {
+            width: area.width,
+            height: area.height,
+            rgb: rows.flatten().copied().collect(),
+        }
+    }
+
     pub fn solid(width: u16, height: u16, c: Rgb) -> Self {
         let rgb = [c.r, c.g, c.b].repeat(usize::from(width) * usize::from(height));
         Self { width, height, rgb }

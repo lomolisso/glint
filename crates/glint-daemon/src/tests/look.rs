@@ -7,7 +7,8 @@ use std::time::{Duration, Instant};
 use glint_client::types::{
     Gauge, Light, Look, Orbit, Overlay, Panel, Screen, Segment, SensorRef, State,
 };
-use glint_core::Rgb;
+use glint_core::device::Picture;
+use glint_core::{Area, Rgb};
 
 use super::rig::{Bench, Rig};
 use crate::lights::Lights;
@@ -315,11 +316,12 @@ fn an_orbit_comes_back_with_every_round() {
             pictures.push(picture.canvas);
         }
     }
-    let round: HashSet<_> = pictures.iter().map(|c| c.key.unwrap()).collect();
+    let round: HashSet<_> = pictures.iter().map(|c| c.key().unwrap()).collect();
     assert_eq!(round.len(), 61, "2 seconds, no step left out");
     for (a, b) in pictures.iter().zip(&pictures[61..]) {
-        assert_eq!(a.key, b.key);
-        assert!(a.draw() == b.draw());
+        assert_eq!(a.key(), b.key());
+        let all = Area::all(a.size);
+        assert!(a.draw(all) == b.draw(all));
     }
 }
 

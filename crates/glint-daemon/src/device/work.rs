@@ -3,9 +3,8 @@
 use std::time::{Duration, Instant};
 
 use glint_core::DeviceError;
-use glint_core::device::{Progress, Screen, Upload};
+use glint_core::device::{Progress, Upload};
 use glint_core::types::CONTROL_PERIOD;
-use glint_effects::canvas::Canvas;
 
 use super::Unit;
 
@@ -200,7 +199,7 @@ impl Unit {
                     }
                     result
                 }
-                Some(picture) => show(screen, &picture.canvas),
+                Some(picture) => screen.show(&picture.canvas),
             },
         };
         match result {
@@ -378,14 +377,4 @@ impl Unit {
             tracing::warn!("{problem}");
         }
     }
-}
-
-/// Draws only what the driver has not kept.
-fn show(screen: &mut dyn Screen, canvas: &Canvas) -> Result<(), DeviceError> {
-    if let Some(key) = canvas.key
-        && screen.show_again(key)?
-    {
-        return Ok(());
-    }
-    screen.show(&canvas.draw(), canvas.key)
 }

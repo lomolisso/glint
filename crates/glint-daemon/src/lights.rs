@@ -398,19 +398,20 @@ impl Projector {
                 let kept = self.layer.take().filter(|(drawn, _)| *drawn == size);
                 Some(self.layer.insert(kept.unwrap_or_else(new)).1.clone())
             };
-            let key = comes_back.then(|| {
+            let keys = comes_back.then(|| {
                 let mut key = DefaultHasher::new();
                 let number = picture.as_ref().map(|(_, number)| *number);
                 (self.number, size, number, step).hash(&mut key);
+                let base = key.finish();
                 gauges.iter().for_each(|(_, gauge)| gauge.hash(&mut key));
-                key.finish()
+                (key.finish(), base)
             });
             let canvas = Canvas {
                 size,
                 picture,
                 orbit,
                 gauges: layer,
-                key,
+                keys,
             };
             let settings = *settings;
             mailbox.post_picture(device, Some(Picture { settings, canvas }));

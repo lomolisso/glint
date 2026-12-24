@@ -16,9 +16,10 @@ pub const CHUNK: usize = 1016;
 /// The packet number is one byte.
 pub const MAX_JPEG: usize = 256 * CHUNK;
 const QUALITY: u8 = 75;
-/// Blocks of 16x16 pixels in one independent part of a JPEG: 180 parts on a screen of 480x480.
+/// Pixels in one independent part of a JPEG: 180 parts on a screen of 480x480.
 /// Smaller parts are shared more often, but each one costs a few bytes.
-const PART: u16 = 5;
+pub const PART: (u16, u16) = (5 * BLOCK, BLOCK);
+const BLOCK: u16 = 16;
 
 /// Feature report for the known backlight level nearest to `percent`.
 pub fn backlight(percent: u8) -> [u8; 4] {
@@ -38,13 +39,13 @@ pub fn rotation(turns: u8) -> [u8; 4] {
 
 /// A baseline JPEG like the ones OpenLinkHub sends: 4:2:0, no JFIF header, components 1 to 3.
 /// Unlike those it has restart markers, so that [`split`] can take it apart.
-pub fn jpeg(rgb: &[u8], size: u16) -> Result<Vec<u8>, EncodingError> {
+pub fn jpeg(rgb: &[u8], (width, height): (u16, u16)) -> Result<Vec<u8>, EncodingError> {
     const JFIF: std::ops::Range<usize> = 2..20;
     let mut jpeg = Vec::new();
     let mut encoder = Encoder::new(&mut jpeg, QUALITY);
     encoder.set_sampling_factor(SamplingFactor::R_4_2_0);
-    encoder.set_restart_interval(PART);
-    encoder.encode(rgb, size, size, ColorType::Rgb)?;
+    encoder.set_restart_interval(PART.0 / BLOCK);
+    encoder.encode(rgb, width, height, ColorType::Rgb)?;
     if jpeg.get(JFIF).is_some_and(|h| h.starts_with(&[0xff, 0xe0])) {
         jpeg.drain(JFIF);
     }

@@ -3,7 +3,7 @@
 use std::f32::consts::{PI, TAU};
 
 use ab_glyph::{Font, FontRef, Glyph, PxScale, ScaleFont, VariableFont, point};
-use glint_core::{Frame, Rgb};
+use glint_core::{Area, Frame, Rgb};
 
 use crate::color::{lerp_color, rgb};
 
@@ -43,6 +43,8 @@ pub struct Layer {
     /// The pixels that are not transparent, by their place: a number in the middle covers only a
     /// small part of the screen, and a frame needs only these.
     lit: Vec<(usize, Rgb, f32)>,
+    /// All of these are in here.
+    area: Area,
 }
 
 impl Layer {
@@ -54,6 +56,7 @@ impl Layer {
             height,
             pixels,
             lit: Vec::new(),
+            area: Area::all((width, height)),
         };
         match gauges {
             [] => {}
@@ -83,15 +86,30 @@ impl Layer {
         layer.lit = lit
             .map(|(at, (color, opacity))| (at, color, opacity))
             .collect();
+        let across = usize::from(width).max(1);
+        let pixel = |(at, _, _): &(usize, Rgb, f32)| Area {
+            x: (at % across) as u16,
+            y: (at / across) as u16,
+            width: 1,
+            height: 1,
+        };
+        let area = layer.lit.iter().map(pixel).reduce(Area::union);
+        layer.area = area.unwrap_or(Area::all((0, 0)));
         layer
     }
 
-    /// Draws the gauges onto a picture of the same size.
-    pub fn draw(&self, frame: &mut Frame) {
+    /// The part of the screen that the gauges cover.
+    pub fn area(&self) -> Area {
+        self.area
+    }
+
+    /// Draws the gauges onto this area of a picture.
+    pub fn draw(&self, area: Area, frame: &mut Frame) {
         let (below, _) = frame.rgb.as_chunks_mut::<3>();
         for &(at, color, opacity) in &self.lit {
-            let Some(below) = below.get_mut(at) else {
-                break;
+            let below = area.place(at, self.width).and_then(|at| below.get_mut(at));
+            let Some(below) = below else {
+                continue;
             };
             let [r, g, b] = *below;
             let mixed = mix(Rgb::new(r, g, b), color, opacity.into());
@@ -281,7 +299,7 @@ mod tests {
 
     fn over(layer: &Layer, picture: &Frame) -> Frame {
         let mut frame = picture.clone();
-        layer.draw(&mut frame);
+        layer.draw(Area::all((frame.width, frame.height)), &mut frame);
         frame
     }
 
