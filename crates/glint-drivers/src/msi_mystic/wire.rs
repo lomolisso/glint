@@ -76,7 +76,7 @@ pub fn direct_mode(headers: &[Header]) -> Vec<u8> {
     report
 }
 
-/// The reports of one frame. `leds` holds all zones in the order of [`Params::zones`].
+/// The reports of one frame. `leds` holds all zones in the order of `Params::zones`.
 pub fn frame(params: &Params, leds: &[Rgb]) -> Vec<Vec<u8>> {
     let mut leds = leds.iter().copied();
     let mut reports = Vec::new();

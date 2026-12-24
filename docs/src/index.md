@@ -1,11 +1,12 @@
 # glint
 
-glint controls the lights, fans, pumps and screens in a PC from Linux, without vendor software. One
+glint controls the lights, fans, pumps and screens in a PC from Linux or Windows, without vendor
+software. One
 daemon owns the devices, and a command line, themes and scripts talk to it.
 
 > [!IMPORTANT]
-> glint is in early development. Only the Corsair parts have run on real hardware so
-> far. See [Project status](#project-status).
+> glint is in early development. The Corsair parts and the AORUS RTX 4090 MASTER have run on
+> real hardware so far. See [Project status](#project-status).
 
 <div class="cards">
 <a href="start/installation.html"><strong>Installation</strong>Build glint from source.</a>
@@ -34,8 +35,10 @@ daemon owns the devices, and a command line, themes and scripts talk to it.
 | Corsair hubs and cooler screen: speeds, colors, effects, pictures, crash recovery | Work, tested on hardware |
 | Daemon, API, command line | Work, tested on hardware |
 | Corsair memory: colors | Works, tested on hardware |
-| Drivers for motherboard and graphics card | Exist, tested without hardware |
-| Values on the AORUS panel | Exist, tested without hardware |
+| AORUS RTX 4090 MASTER: lights and screen pictures | Work, tested on hardware |
+| Values on the AORUS screen | Exist, tested without hardware |
+| Driver for the MSI motherboard | Exists, tested without hardware |
+| Windows | Works, tested on hardware |
 | REST API, interactive editor, terminal preview | Planned, after the first release |
 
 [Supported hardware](hardware.md) shows which data files were tested on hardware.

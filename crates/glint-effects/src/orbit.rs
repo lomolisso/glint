@@ -107,7 +107,7 @@ impl Orbit {
         }
     }
 
-    /// Adds the lines to a picture of the same size. `turns` counts the rounds since the start.
+    /// Adds the lines to a picture of the same size. `round` is how long one round takes.
     pub fn draw(&self, time: Duration, round: Duration, frame: &mut Frame) {
         let turns = time.as_secs_f64() / round.as_secs_f64().max(0.1);
         let (pixels, _) = frame.rgb.as_chunks_mut::<3>();

@@ -30,7 +30,8 @@ pub enum SourceId {
     Nvidia { index: u32 },
 }
 
-/// Reads hwmon and NVIDIA sources. Blocks, so only the cooling thread uses it.
+/// Reads hwmon and NVIDIA sources. Blocks, so only the cooling and lights threads use it, never
+/// a client thread.
 pub struct Reader {
     #[cfg_attr(windows, expect(dead_code, reason = "Windows has no sysfs"))]
     sys: PathBuf,

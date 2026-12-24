@@ -1,6 +1,6 @@
 [book]
 title = "glint documentation"
-description = "Control the lights, fans, pumps and screens in your PC from Linux"
+description = "Control the lights, fans, pumps and screens in your PC from Linux or Windows"
 authors = ["The glint contributors"]
 language = "en"
 

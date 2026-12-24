@@ -59,7 +59,7 @@ These are enforced by the core, above the drivers and the data files.
 | Addresses of memory contents, memory power and monitors are never touched. The bus decides which rules apply, not the data file | `transport::I2cAddress` |
 | After the release nothing is sent until the session resumes | `session::Session` |
 | A driver reaches only the chip it was opened for | the transport has one fixed address |
-| Nothing writes flash or other permanent memory | shared driver suite |
+| Nothing writes flash or other permanent memory, except `Panel::start_upload` on an explicit request (`glint store`) | shared driver suite, which does not run uploads |
 
 ### Giving control back
 
