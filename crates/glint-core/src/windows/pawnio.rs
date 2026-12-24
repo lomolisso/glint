@@ -316,12 +316,14 @@ pub fn package_temperature() -> Result<f64, String> {
     }
 }
 
-/// Temperatures count down from the highest one the processor allows (TjMax).
+/// Temperatures count down from the highest one the processor allows (TjMax). Unlike the register
+/// of each core, the package register has no "reading valid" bit, and Linux's `coretemp` reads it
+/// without one. A reading of 0 below TjMax counts as TjMax, which only means more cooling.
 fn temperature(target: u64, status: u64) -> Result<f64, String> {
     let tj_max = (target >> 16) & 0xff;
     let below = (status >> 16) & 0x7f;
-    if status >> 31 & 1 == 0 || tj_max == 0 {
-        return Err("the processor reports no valid temperature".into());
+    if tj_max == 0 {
+        return Err("the processor reports no TjMax".into());
     }
     Ok(tj_max.saturating_sub(below) as f64)
 }
@@ -342,12 +344,12 @@ mod tests {
 
     #[test]
     fn the_package_temperature_counts_down_from_tj_max() {
-        // TjMax 100, 42 below it, reading valid.
+        // TjMax 100, 42 below it. Bit 31 is reserved and ignored, as are the status bits below 16.
         let target = 100 << 16;
-        let status = 1 << 31 | 42 << 16;
-        assert_eq!(temperature(target, status), Ok(58.0));
-        assert!(temperature(target, 42 << 16).is_err(), "not valid");
-        assert!(temperature(0, status).is_err());
+        assert_eq!(temperature(target, 42 << 16), Ok(58.0));
+        assert_eq!(temperature(target, 1 << 31 | 42 << 16 | 0x3), Ok(58.0));
+        assert_eq!(temperature(target, 0), Ok(100.0), "unknown is hot");
+        assert!(temperature(0, 42 << 16).is_err());
     }
 
     #[test]
