@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::io::{self, BufReader};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -84,9 +85,7 @@ pub fn serve(shared: &Arc<Shared>, listener: &UnixListener) {
                 owner: is_owner(user),
                 user: person,
             };
-            if let Err(error) = talk(&shared, peer, stream) {
-                tracing::debug!("client {connection}: {error}");
-            }
+            contain(connection, || talk(&shared, peer, stream));
             shared.scene.end_connection(connection);
             leave(&count, user);
         };
@@ -94,6 +93,15 @@ pub fn serve(shared: &Arc<Shared>, listener: &UnixListener) {
             tracing::warn!("no thread for a client: {error}");
             leave(&clients, user);
         }
+    }
+}
+
+/// A client owns no device, so a mistake in its thread ends its connection, not the daemon.
+fn contain(connection: u64, talk: impl FnOnce() -> io::Result<()>) {
+    match catch_unwind(AssertUnwindSafe(talk)) {
+        Ok(Ok(())) => {}
+        Ok(Err(error)) => tracing::debug!("client {connection}: {error}"),
+        Err(_) => tracing::error!("client {connection}: disconnected after an internal error"),
     }
 }
 
@@ -305,6 +313,11 @@ fn parse_colors(text: &str) -> Result<Vec<Rgb>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_mistake_in_a_client_thread_goes_no_further() {
+        contain(1, || panic!("a planned panic"));
+    }
 
     #[test]
     fn nobody_can_lock_others_out() {
