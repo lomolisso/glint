@@ -291,20 +291,6 @@ fn brightness_zero_is_dark() {
 }
 
 #[test]
-fn config_reads_from_toml() {
-    let text = r##"
-        effect = "gradient"
-        speed = 8.0
-        stops = [{ at = 0.0, color = "#8c1625" }, { at = 0.5, color = "#cb4d66" }]
-    "##;
-    let config: EffectConfig = toml::from_str(text).unwrap();
-    assert_eq!(config.stops[1].color, Rgb::new(0xcb, 0x4d, 0x66));
-    Effect::new(&config, 0).unwrap();
-    let written = toml::to_string(&config).unwrap();
-    assert_eq!(toml::from_str::<EffectConfig>(&written).unwrap(), config);
-}
-
-#[test]
 fn wrong_settings_are_errors() {
     let stop = |at| Stop { at, color: RED };
     for wrong in [

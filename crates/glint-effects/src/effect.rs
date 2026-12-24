@@ -6,7 +6,7 @@ use std::f64::consts::PI;
 use std::time::Duration;
 
 use glint_core::{Celsius, Rgb};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
 use crate::Error;
 use crate::color::{
@@ -18,10 +18,9 @@ mod layered;
 #[cfg(test)]
 mod tests;
 
-/// An effect and its settings, as written in the configuration. Missing settings get the defaults
-/// of the effect.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+/// An effect and its settings. Missing settings get the defaults of the effect.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct EffectConfig {
     /// Name of the effect, such as `rainbow`.
     pub effect: String,
@@ -40,8 +39,8 @@ pub struct EffectConfig {
 }
 
 /// A color at a place in the gradient from 0 to 1, or at a temperature in Celsius.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Stop {
     pub at: f64,
     pub color: Rgb,

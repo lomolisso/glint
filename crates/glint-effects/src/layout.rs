@@ -4,13 +4,11 @@ use std::collections::{BTreeMap, HashSet};
 
 use glint_core::Rgb;
 use glint_core::device::Zone;
-use serde::{Deserialize, Serialize};
 
 use crate::Error;
 
-/// A run of LEDs in one zone, as written in the configuration.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+/// A run of LEDs in one zone.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Segment {
     /// Name of the device, as the scan reports it.
     pub device: String,
