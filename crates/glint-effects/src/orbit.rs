@@ -257,6 +257,7 @@ mod tests {
     }
 
     /// The drawing as it was before it skipped work, to prove that the result is the same.
+    /// A change of the look must be made here and in [`Orbit::draw`].
     fn reference(orbit: &Orbit, time: Duration, round: Duration, frame: &mut Frame) {
         let turns = time.as_secs_f64() / round.as_secs_f64().max(0.1);
         let (pixels, _) = frame.rgb.as_chunks_mut::<3>();
