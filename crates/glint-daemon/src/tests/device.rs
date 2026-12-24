@@ -254,6 +254,22 @@ fn a_device_that_does_not_start_is_tried_three_times() {
     assert_eq!(rig.calls("toy-hub"), calls);
 }
 
+/// The time of a turn is from its beginning, and a failed start can take seconds.
+#[test]
+fn a_device_rests_after_a_failed_start_however_long_that_took() {
+    let rig = Rig::new(&["toy-hub"]);
+    rig.hardware("toy-hub").broken = vec![2];
+    let mut bench = rig.bench();
+    std::thread::sleep(Duration::from_millis(20));
+    bench.worker.turn(bench.now);
+    assert_eq!(bench.state("toy-hub"), State::Failed);
+    let calls = rig.calls("toy-hub");
+    bench.worker.turn(bench.now + 3 * SECOND);
+    assert_eq!(rig.calls("toy-hub"), calls);
+    bench.worker.turn(bench.now + 4 * SECOND);
+    assert!(rig.calls("toy-hub") > calls);
+}
+
 #[test]
 fn a_graphics_card_is_left_alone_after_the_first_failure() {
     let rig = Rig::new(&["toy-card"]);

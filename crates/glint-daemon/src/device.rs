@@ -368,7 +368,8 @@ impl Unit {
         }
         tracing::warn!("did not start, trying again: {error}");
         self.fail(&error.to_string());
-        self.start_at = Some(now + RECONNECT);
+        // The failed start and the release can take seconds, and the device needs the full pause.
+        self.start_at = Some(now.max(Instant::now()) + RECONNECT);
     }
 
     fn started(&mut self, now: Instant, mut session: Session, info: Info) {
