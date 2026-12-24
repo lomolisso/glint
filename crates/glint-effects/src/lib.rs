@@ -23,6 +23,4 @@ pub enum Error {
     /// A setting or file that cannot be used.
     #[error("{0}")]
     Invalid(String),
-    #[error("not implemented yet")]
-    NotImplemented,
 }
