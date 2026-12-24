@@ -47,6 +47,8 @@ pub enum DeviceType {
     Memory,
     Gpu,
     Motherboard,
+    Keyboard,
+    Mouse,
 }
 
 /// How far the file can be trusted.

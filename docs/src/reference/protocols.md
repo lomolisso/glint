@@ -10,6 +10,7 @@ The devices that use it are under [Supported hardware](../hardware.md).
 | [`corsair-ddr5`](#corsair-ddr5) | Dominator DDR5 memory | Per LED | | | |
 | [`gigabyte-gpu`](#gigabyte-gpu) | AORUS graphics cards | Per LED on fan rings, else per area | | | |
 | [`aorus-lcd`](#aorus-lcd) | LCD Edge View | | | | Built-in layouts, stored pictures |
+| [`logitech-hidpp`](#logitech-hidpp) | Logitech mice | Per light | | | |
 | [`msi-mystic-185`](#msi-mystic-185) | MSI motherboards | Per LED | | | |
 
 > [!NOTE]
@@ -75,6 +76,22 @@ References: aorus-rtx30-lcd and aorus-lcd.
 - Every picture, text or animation is uploaded to flash memory, so glint does not support them.
 - glint chooses a built-in layout and sends the values it shows.
 - Release: `none`.
+
+## `logitech-hidpp`
+
+References: libratbag and OpenRGB. Recordings of G HUB for macros, stored lights and the order of a save.
+
+- HID++ 2.0: a packet names a feature by a number that differs per model, so glint asks for it first.
+- Answers share a channel with reports of keys. glint takes only answers to its own requests, drops
+  the rest unread and never logs it.
+- glint sends a fixed list of commands. Firmware updates and hidden features are not on it.
+- glint takes only the lights. The mouse stays in the mode in which its stored profile is active.
+- The memory has sectors of 256 bytes with a checksum: a list of profiles, the profiles, and macros. If a
+  profile is broken, the factory copy is used, as in libratbag.
+- A change writes macros into free sectors first, then profiles, then the list, and reads each
+  back. So if it is cut off, at most one profile is damaged, and glint can write it again.
+- Lights are stored in another order than they are controlled, so the data file names both.
+- Release: the command that gives the lights back, with its answer checked.
 
 ## `msi-mystic-185`
 

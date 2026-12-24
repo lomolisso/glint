@@ -161,6 +161,8 @@ fn kind(t: DeviceType) -> &'static str {
         DeviceType::Memory => "memory",
         DeviceType::Gpu => "graphics card",
         DeviceType::Motherboard => "motherboard",
+        DeviceType::Keyboard => "keyboard",
+        DeviceType::Mouse => "mouse",
     }
 }
 

@@ -1,0 +1,35 @@
+schema = 1
+id = "logitech-g502-hero"
+name = "Logitech G502 HERO"
+type = "mouse"
+protocol = "logitech-hidpp"
+verification = "unverified"
+sources = [
+    "libratbag src/hidpp20.c",
+    "OpenRGB LogitechProtocolCommon.cpp",
+    "answers of the mouse with firmware U1 27.03 B0010, and G HUB 2026.8",
+]
+
+[match.hid]
+vendor = 0x046d
+product = 0xc08b
+# The other interface is the mouse itself.
+interface = 1
+usage-page = 0xff00
+
+[protocol-params]
+lights = ["primary", "logo"]
+stored-lights = ["logo", "primary"]
+buttons = [
+    "left",
+    "right",
+    "middle",
+    "back",
+    "forward",
+    "sniper",
+    "dpi-down",
+    "dpi-up",
+    "profile",
+    "wheel-right",
+    "wheel-left",
+]

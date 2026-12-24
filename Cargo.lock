@@ -512,6 +512,7 @@ dependencies = [
  "glint-core",
  "image",
  "include_dir",
+ "insta",
  "jpeg-encoder",
  "proptest",
  "schemars",

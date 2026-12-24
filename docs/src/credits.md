@@ -8,13 +8,13 @@ glint takes from each project, and where and why it does something else.
 | Project | License | What glint uses |
 |---|---|---|
 | [OpenLinkHub](https://github.com/jurkovic-nikola/OpenLinkHub) | GPL-3.0-or-later | Corsair hubs and LCD cap, part of the DDR5 driver, all effects but `flow`, the idea of the gauges and the orbit |
-| [OpenRGB](https://gitlab.com/CalcProgrammer1/OpenRGB) | GPL-2.0-or-later | Gigabyte graphics cards, MSI motherboards, identification of DDR5 modules |
+| [OpenRGB](https://gitlab.com/CalcProgrammer1/OpenRGB) | GPL-2.0-or-later | Gigabyte graphics cards, MSI motherboards, identification of DDR5 modules, live lights of Logitech mice |
+| [libratbag](https://github.com/libratbag/libratbag) | MIT | Stored profiles of Logitech mice |
 | [liquidctl](https://github.com/liquidctl/liquidctl) | GPL-3.0-or-later | Protocol notes on the Commander Core, safety practice, tests with fake devices |
 | [aorus-rtx30-lcd](https://github.com/whiwoon/aorus-rtx30-lcd) | MIT | Protocol of the LCD Edge View panel |
 | [aorus-lcd](https://github.com/abdullahkavakli/aorus-lcd) | GPL-3.0-or-later | The same panel on newer cards |
 
-Two ideas came from elsewhere. [libratbag](https://github.com/libratbag/libratbag) describes devices in
-data files that name a driver. [Hypercolor](https://github.com/hyperb1iss/hypercolor) runs a shared
+Two ideas came from elsewhere. libratbag describes devices in data files that name a driver. [Hypercolor](https://github.com/hyperb1iss/hypercolor) runs a shared
 test suite over its drivers.
 
 ## Why a separate project
@@ -54,6 +54,13 @@ If one of them does what you need, use it. glint supports few devices.
 | Graphics card lights | Five zones, and effects of the card | One color for the card | It is the only command seen from the vendor software on this card, and the [known failures](guide/safety.md#known-risks) are unexplained |
 | Memory detection | Can read memory contents over the bus | Reads the part number from the kernel driver | Those addresses also hold timing data, so glint never touches them |
 | MSI exit | Sends nothing, so the board keeps the last colors | Writes back the state from before | Devices should return to their own behavior |
+
+### Compared with libratbag
+
+| Topic | libratbag | glint | Why |
+|---|---|---|---|
+| Macros of Logitech mice | Reads them | Also writes keys and delays, not repeats | G HUB was recorded with these only |
+| After a save | Nothing is read back | Read back and compared | A broken profile should be noticed at once |
 
 ### Compared with liquidctl
 
