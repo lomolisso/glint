@@ -24,15 +24,15 @@ mod tests;
 pub struct EffectConfig {
     /// Name of the effect, such as `rainbow`.
     pub effect: String,
-    /// Start and end color, or the only one. `arc`, `rain` and `sequential` pick changing colors
-    /// if both are equal.
+    /// Start and end color, or the only one: as many as the defaults, or none. `arc`, `rain` and
+    /// `sequential` pick changing colors if both are equal.
     #[serde(default)]
     pub colors: Vec<Rgb>,
     /// Colors of `gradient`, `flow` and the temperature effects.
     #[serde(default)]
     pub stops: Vec<Stop>,
-    /// Seconds per cycle in most effects, so larger is slower. Limited to 0.1 to 10, for
-    /// `gradient` and `flow` only to at least 0.1.
+    /// Seconds per cycle in most effects, so larger is slower. Limited to 0.1 to 10. For
+    /// `gradient` and `flow` there is no upper limit, and 0 or less means 5.
     pub speed: Option<f64>,
     /// 0 to 100.
     pub brightness: Option<u8>,

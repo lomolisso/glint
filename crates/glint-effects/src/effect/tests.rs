@@ -240,6 +240,39 @@ fn flow_moves_the_gradient_towards_the_last_led() {
     assert_eq!(render(&config, 4000, None, 4), [RED, half, BLUE, half]);
 }
 
+/// The lighting guide names every effect in a group, and once more with its defaults.
+#[test]
+fn the_guide_shows_every_effect_and_its_defaults() {
+    let guide = include_str!("../../../../docs/src/guide/lighting.md");
+    let table = |head: &'static str| {
+        let rows = guide.lines().skip_while(move |line| *line != head).skip(2);
+        rows.take_while(|line| line.starts_with('|'))
+    };
+    let mut grouped: Vec<_> = table("| Group | Effects |")
+        .flat_map(|row| row.split('`').skip(1).step_by(2))
+        .collect();
+    grouped.sort_unstable();
+    let mut all: Vec<_> = names().collect();
+    all.sort_unstable();
+    assert_eq!(grouped, all);
+
+    let row = |&(name, kind, speed, colors, stops): &Defaults| {
+        let hex = |color: Rgb| format!("`{}`", String::from(color));
+        let colors = colors.iter().map(|c| hex(*c));
+        let stops = stops.iter().map(|(at, c)| format!("{} at {at}", hex(*c)));
+        let shown: Vec<_> = colors.chain(stops).collect();
+        // These do not move.
+        let still = matches!(kind, Kind::Solid | Kind::Storm | Kind::Temperature);
+        let speed = if still { "".into() } else { speed.to_string() };
+        let cells = [format!("`{name}`"), shown.join(", "), speed];
+        let cells = cells.map(|c| if c.is_empty() { c } else { format!(" {c}") });
+        format!("|{} |", cells.join(" |"))
+    };
+    let expected: Vec<_> = EFFECTS.iter().map(row).collect();
+    let shown: Vec<_> = table("| Effect | Default colors or stops | Default speed |").collect();
+    assert!(shown == expected, "expected:\n{}", expected.join("\n"));
+}
+
 #[test]
 fn brightness_zero_is_dark() {
     for effect in names() {

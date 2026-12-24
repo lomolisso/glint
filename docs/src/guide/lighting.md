@@ -54,10 +54,10 @@ look stays.
 | Field | Meaning |
 |---|---|
 | `effect` | Name of the effect |
-| `colors` | Colors, written as `"#8c1625"` |
-| `speed` | Seconds per cycle in most effects, so larger is slower |
-| `brightness` | 0 to 100 |
-| `stops` | Colors at places from 0 to 1 for `gradient` and `flow`, at temperatures for the temperature effects |
+| `colors` | Colors, written as `"#8c1625"`. As many as the effect has by default, or none |
+| `speed` | Seconds per cycle in most effects, so larger is slower. Limited to 0.1 to 10, but `gradient` and `flow` may be slower |
+| `brightness` | 0 to 100, which is the default |
+| `stops` | Colors at places from 0 to 1 for `gradient` and `flow`, at temperatures in °C for the temperature effects. Two or more, other effects take none |
 | `sensor` | Device and sensor name for a temperature effect, such as `{ device = "corsair-commander-core", sensor = "coolant" }` |
 
 Without `sensor`, a temperature effect follows the processor, the first NVIDIA card, the hottest
@@ -73,6 +73,47 @@ exception, it is glint's own:
 | Moving | `flow`, `circle`, `circleshift`, `spinner`, `wave`, `marquee`, `rotator`, `sequential`, `rotarystack`, `visor` |
 | Random and layered | `storm`, `flickering`, `nebula`, `arc`, `rain` |
 | Temperature | `cpu-temperature`, `gpu-temperature`, `liquid-temperature`, `probe-temperature` |
+
+These are the defaults for what a light leaves out. `off` is black, and the other effects without
+colors here have their own:
+
+| Effect | Default colors or stops | Default speed |
+|---|---|---|
+| `off` | | |
+| `static` | `#00ffff` | |
+| `colorpulse` | `#ff0000`, `#000000` | 1 |
+| `colorshift` | `#ff0000`, `#ff6400` | 4 |
+| `colorwarp` | | 1 |
+| `gradient` | `#ff0000` at 0, `#00ff00` at 0.33, `#0000ff` at 0.66, `#ffff00` at 1 | 10 |
+| `flow` | `#ff0000` at 0, `#0000ff` at 0.5 | 8 |
+| `cpu-temperature` | `#00ff00` at 20, `#ffff00` at 50, `#ff0000` at 95 | |
+| `gpu-temperature` | `#00ff00` at 20, `#ffff00` at 50, `#ff0000` at 80 | |
+| `liquid-temperature` | `#00ff00` at 20, `#ffff00` at 40, `#ff0000` at 60 | |
+| `probe-temperature` | `#00ff00` at 0, `#000000` at 0, `#ff0000` at 60 | |
+| `rainbow` | | 4 |
+| `spiralrainbow` | | 2 |
+| `pastelrainbow` | | 4 |
+| `pastelspiralrainbow` | | 2 |
+| `watercolor` | | 8 |
+| `circle` | `#ff0000`, `#ff0000` | 1 |
+| `circleshift` | `#ff0000`, `#00ff00` | 5 |
+| `spinner` | `#ff0000`, `#ff6400` | 1 |
+| `wave` | `#418fe8`, `#828282` | 5 |
+| `marquee` | `#00ffff`, `#00ffff` | 5 |
+| `rotator` | `#ff6495` | 5 |
+| `sequential` | `#00ffff`, `#00ffff` | 5 |
+| `rotarystack` | `#00ffff`, `#00ffff` | 5 |
+| `storm` | `#203e4d`, `#ffffff` | |
+| `flickering` | `#ff0000`, `#ff6400` | 1 |
+| `nebula` | | 5 |
+| `arc` | `#00ffff`, `#00ffff` | 2 |
+| `rain` | `#00ffff`, `#00ffff` | 2 |
+| `visor` | `#00ffff` | 2 |
+
+Two colors are the start and the end. If both are equal, `arc`, `rain` and `sequential` pick changing
+colors, so they do that by default. Effects without a speed here ignore it. A larger speed makes
+`flickering` rarer. `rain` knows only the speeds 1, 2 and 3, with the fewest drops at 3. Any other speed
+gives the most drops.
 
 `flow` lays the colors of `stops` along the line and moves them towards its last LED. No LED
 goes dark, unlike in most other moving effects. The last color runs into the first one, so for a
