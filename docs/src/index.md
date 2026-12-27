@@ -39,7 +39,7 @@ daemon owns the devices, and a command line, themes and scripts talk to it.
 | Values on the AORUS screen | Exist, tested without hardware |
 | Driver for the MSI motherboard | Exists, tested without hardware |
 | Windows | Works, tested on hardware |
-| REST API, interactive editor, terminal preview | Planned, after the first release |
+| REST API, interactive editor, terminal preview | Planned, see the [backlog](https://github.com/lomolisso/glint/blob/main/BACKLOG.md) |
 
 [Supported hardware](hardware.md) shows which data files were tested on hardware.
 
