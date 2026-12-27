@@ -38,6 +38,7 @@ drivers! {
     corsair_hub,
     corsair_lcd,
     gigabyte_gpu,
+    glorious_gmmk,
     logitech_hidpp,
     msi_mystic,
 }

@@ -11,6 +11,7 @@ The devices that use it are under [Supported hardware](../hardware.md).
 | [`gigabyte-gpu`](#gigabyte-gpu) | AORUS graphics cards | Per LED on fan rings, else per area | | | |
 | [`aorus-lcd`](#aorus-lcd) | LCD Edge View | | | | Built-in layouts, stored pictures |
 | [`logitech-hidpp`](#logitech-hidpp) | Logitech mice | Per light | | | |
+| [`glorious-gmmk`](#glorious-gmmk) | Glorious GMMK PRO | Built-in effects, stored colors per key | | | |
 | [`msi-mystic-185`](#msi-mystic-185) | MSI motherboards | Per LED | | | |
 
 > [!NOTE]
@@ -92,6 +93,26 @@ References: libratbag and OpenRGB. Recordings of G HUB for macros, stored lights
   back. So if it is cut off, at most one profile is damaged, and glint can write it again.
 - Lights are stored in another order than they are controlled, so the data file names both.
 - Release: the command that gives the lights back, with its answer checked.
+
+## `glorious-gmmk`
+
+References: the messages of Glorious CORE, and the firmware v0045 of the keyboard. Not tried on a real
+keyboard yet.
+
+- One feature report of 256 bytes: the command, up to six bytes that say what it is about, then data. The
+  firmware ignores a report of any other length.
+- A read is the command plus `80`, and the answer replaces the request. The firmware clears byte 7
+  last, so glint sets it in the request and asks until it is 0.
+- Writes get no answer, and one that comes too early replaces the one before. glint waits as long as the
+  vendor software does, then reads the data back.
+- Every command stores. There is none for colors that are only shown, so the driver has no lights.
+- The colors of a layer are three pages. The first one erases all three, so all are always sent.
+- An effect goes to the place that was named last, so the properties of the place are sent right before it.
+- A change writes macros first, then the tables that use them. The last command makes the keyboard load
+  everything, and names the place in use, so that it does not change.
+- glint sends commands 1 to 8 only. The one that starts a firmware update and the one that erases all
+  settings are not in the driver.
+- Release: `unneeded`. The keyboard always runs by itself.
 
 ## `msi-mystic-185`
 

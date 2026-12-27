@@ -19,6 +19,9 @@ pub enum ReleaseKind {
     Snapshot,
     /// No known way back. Lighting only: the last colors stay until power off.
     None,
+    /// Nothing to give back: the device keeps running by itself, and glint only changes its
+    /// settings on request.
+    Unneeded,
 }
 
 impl ReleaseKind {
@@ -27,6 +30,7 @@ impl ReleaseKind {
             Self::Command => "command",
             Self::Snapshot => "snapshot",
             Self::None => "none",
+            Self::Unneeded => "unneeded",
         }
     }
 }

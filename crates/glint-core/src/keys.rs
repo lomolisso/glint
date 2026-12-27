@@ -1,5 +1,7 @@
 //! Names of keys and media functions, with their numbers from the USB HID usage tables.
 
+use std::fmt;
+
 /// Keys by HID usage, page 7.
 const KEYS: &[(u8, &str)] = &[
     (0x28, "enter"),
@@ -65,11 +67,15 @@ const MEDIA: &[(u16, &str)] = &[
     (0xe9, "volume-up"),
     (0xea, "volume-down"),
     (0x183, "media-player"),
+    (0x18a, "mail"),
     (0x192, "calculator"),
+    (0x194, "files"),
     (0x221, "search"),
     (0x223, "browser-home"),
     (0x224, "browser-back"),
     (0x225, "browser-forward"),
+    (0x226, "browser-stop"),
+    (0x227, "browser-refresh"),
 ];
 
 fn hex(name: &str) -> Option<u16> {
@@ -151,6 +157,55 @@ pub fn media_name(usage: u16) -> String {
 pub fn media(name: &str) -> Option<u16> {
     let known = MEDIA.iter().find(|(_, known)| *known == name);
     known.map(|(usage, _)| *usage).or_else(|| hex(name))
+}
+
+/// A piece of a macro.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Step {
+    Press(u8),
+    Release(u8),
+    /// Milliseconds.
+    Wait(u16),
+}
+
+impl fmt::Display for Step {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Press(key) => write!(f, "+{}", key_name(*key)),
+            Self::Release(key) => write!(f, "-{}", key_name(*key)),
+            Self::Wait(time) => write!(f, "{time}ms"),
+        }
+    }
+}
+
+/// Reads steps such as `+shift +a 50ms -a -shift`. Every key must be released again, or it would
+/// stay pressed until the device is unplugged.
+pub fn steps(text: &str) -> Result<Vec<Step>, String> {
+    let mut steps = Vec::new();
+    let mut held = Vec::new();
+    for word in text.split_whitespace() {
+        let unknown = || format!("`{word}` in a macro is not `+key`, `-key` or a time as `50ms`");
+        steps.push(if let Some(name) = word.strip_prefix('+') {
+            let key = key(name).ok_or_else(unknown)?;
+            if held.contains(&key) {
+                return Err(format!("the macro presses {name} twice"));
+            }
+            held.push(key);
+            Step::Press(key)
+        } else if let Some(name) = word.strip_prefix('-') {
+            let key = key(name).ok_or_else(unknown)?;
+            let at = held.iter().position(|h| *h == key);
+            held.remove(at.ok_or_else(|| format!("the macro releases {name} before pressing it"))?);
+            Step::Release(key)
+        } else {
+            let time = word.strip_suffix("ms").and_then(|n| n.parse().ok());
+            Step::Wait(time.ok_or_else(unknown)?)
+        });
+    }
+    match held.first() {
+        Some(key) => Err(format!("the macro never releases {}", key_name(*key))),
+        None => Ok(steps),
+    }
 }
 
 #[cfg(test)]

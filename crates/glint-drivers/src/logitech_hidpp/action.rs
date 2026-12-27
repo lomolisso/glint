@@ -1,6 +1,6 @@
 //! What a button does, as text and as stored by the mouse.
 
-use glint_core::keys;
+use glint_core::keys::{self, Step};
 
 /// 4 bytes per button.
 pub type Slot = [u8; 4];
@@ -131,43 +131,24 @@ pub fn macro_bytes(memory: &[u8]) -> Option<&[u8]> {
 pub fn macro_text(bytes: &[u8]) -> String {
     let mut text = String::from("macro");
     for step in bytes.as_chunks::<3>().0 {
-        text += &match *step {
-            [PRESS, _, key] => format!(" +{}", keys::key_name(key)),
-            [RELEASE, _, key] => format!(" -{}", keys::key_name(key)),
-            [_, high, low] => format!(" {}ms", u16::from_be_bytes([high, low])),
+        let step = match *step {
+            [PRESS, _, key] => Step::Press(key),
+            [RELEASE, _, key] => Step::Release(key),
+            [_, high, low] => Step::Wait(u16::from_be_bytes([high, low])),
         };
+        text += &format!(" {step}");
     }
     text
 }
 
 fn parse_macro(steps: &str) -> Result<Vec<u8>, String> {
-    let mut bytes = Vec::new();
-    let mut held = Vec::new();
-    for step in steps.split_whitespace() {
-        let unknown = || format!("`{step}` in a macro is not `+key`, `-key` or a time as `50ms`");
-        let key = |name| keys::key(name).ok_or_else(unknown);
-        if let Some(name) = step.strip_prefix('+') {
-            let key = key(name)?;
-            if held.contains(&key) {
-                return Err(format!("the macro presses {name} twice"));
-            }
-            held.push(key);
-            bytes.extend([PRESS, keys::modifier_bit(key), key]);
-        } else if let Some(name) = step.strip_prefix('-') {
-            let key = key(name)?;
-            let at = held.iter().position(|h| *h == key);
-            held.remove(at.ok_or_else(|| format!("the macro releases {name} before pressing it"))?);
-            bytes.extend([RELEASE, keys::modifier_bit(key), key]);
-        } else {
-            let time = step.strip_suffix("ms").and_then(|n| n.parse::<u16>().ok());
-            let [high, low] = time.ok_or_else(unknown)?.to_be_bytes();
-            bytes.extend([DELAY, high, low]);
+    let steps = keys::steps(steps)?.into_iter().flat_map(|step| match step {
+        Step::Press(key) => [PRESS, keys::modifier_bit(key), key],
+        Step::Release(key) => [RELEASE, keys::modifier_bit(key), key],
+        Step::Wait(time) => {
+            let [high, low] = time.to_be_bytes();
+            [DELAY, high, low]
         }
-    }
-    // It would stay pressed until the mouse is unplugged.
-    if let Some(key) = held.first() {
-        return Err(format!("the macro never releases {}", keys::key_name(*key)));
-    }
-    bytes.push(END);
-    Ok(bytes)
+    });
+    Ok(steps.chain([END]).collect())
 }

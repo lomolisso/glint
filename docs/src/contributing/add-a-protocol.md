@@ -32,7 +32,7 @@ Then add the name of the directory to the `drivers!` list in `lib.rs`.
 |---|---|
 | `protocol` | The name that data files use |
 | `probe` | `Passive`, `Read` or `Writes` |
-| `release` | `Command`, `Snapshot` or `None`. Cooling needs `Command`, or it does not compile |
+| `release` | `Command`, `Snapshot`, `None`, or `Unneeded` if the device always runs by itself. Cooling needs `Command`, or it does not compile |
 | `cooling` | Whether the driver controls fans or pumps |
 | `risk` | A known risk the user must accept, or `None` |
 | `max_fps` | How many frames per second the device and its bus can take, 30 if nothing speaks against it |
@@ -41,8 +41,8 @@ Then add the name of the directory to the `drivers!` list in `lib.rs`.
 
 ### The device
 
-Implement `Device`, and only the capabilities it has: `Lighting`, `Cooling`, `Sensors`, `Screen` or
-`Panel`. The doc comments in
+Implement `Device`, and only the capabilities it has: `Lighting`, `Cooling`, `Sensors`, `Screen`,
+`Panel` or `Settings`. The doc comments in
 [`device.rs`](https://github.com/lomolisso/glint/blob/main/crates/glint-core/src/device.rs) are the
 contract. The points that are easy to miss:
 

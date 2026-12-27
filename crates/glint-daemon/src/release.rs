@@ -5,10 +5,10 @@ use std::io;
 use std::thread;
 
 use anyhow::{Context, Result, bail};
+use glint_core::TransportError;
 use glint_core::bus::Found;
 use glint_core::data::Detected;
-use glint_core::session::{self, Marker, Markers};
-use glint_core::{ReleaseKind, TransportError};
+use glint_core::session::{self, Markers};
 
 use crate::owner::Lock;
 use crate::shared::System;
@@ -78,7 +78,7 @@ fn release_one(
 ) -> Result<(), String> {
     let marker = markers.read(name).map_err(|e| format!("marker: {e}"))?;
     let marker = marker.ok_or("the marker is gone")?;
-    if can_be_released(&marker) {
+    if marker.has_way_back() {
         let device = detected
             .iter()
             .find(|d| d.found.node() == marker.node && is_same(d, name))
@@ -104,12 +104,4 @@ fn is_same(detected: &Detected<'_>, name: &str) -> bool {
     let hid = matches!(detected.found, Found::Hid { .. });
     let entry = detected.entry;
     entry.is_some_and(|entry| detected.name == name || (hid && entry.gives_name(name)))
-}
-
-fn can_be_released(marker: &Marker) -> bool {
-    match marker.release {
-        ReleaseKind::Command => true,
-        ReleaseKind::Snapshot => marker.snapshot.is_some(),
-        ReleaseKind::None => false,
-    }
 }

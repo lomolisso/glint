@@ -306,7 +306,7 @@ fn run_with(driver: &Driver, fixture: &Fixture, fake: Fake, case: &str) -> Optio
     );
     let changed = marks.iter().any(|m| *m != Mark::Release);
     match driver.release {
-        ReleaseKind::None => {
+        ReleaseKind::None | ReleaseKind::Unneeded => {
             assert_eq!(log.len(), before_release, "{case}: no release is declared")
         }
         _ if changed => assert_eq!(marks.last(), Some(&Mark::Release), "{case}: not released"),
@@ -345,7 +345,7 @@ fn release_after_a_crash(driver: &Driver, fixture: &Fixture) {
             .expect("release works on a new handle");
         let marks = marks(fixture, &fake.log());
         assert!(marks.iter().all(|m| *m == Mark::Release), "{marks:?}");
-        if driver.release != ReleaseKind::None {
+        if !matches!(driver.release, ReleaseKind::None | ReleaseKind::Unneeded) {
             assert!(marks.len() >= round, "release {round} sent nothing");
         }
     }

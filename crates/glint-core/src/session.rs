@@ -30,6 +30,17 @@ pub struct Marker {
     pub snapshot: Option<Vec<u8>>,
 }
 
+impl Marker {
+    /// Whether the device can get back to its own behavior.
+    pub fn has_way_back(&self) -> bool {
+        match self.release {
+            ReleaseKind::Command => true,
+            ReleaseKind::Snapshot => self.snapshot.is_some(),
+            ReleaseKind::None | ReleaseKind::Unneeded => false,
+        }
+    }
+}
+
 /// The marker directory, `/run/glint/active` in the daemon.
 #[derive(Debug, Clone)]
 pub struct Markers(PathBuf);
@@ -196,7 +207,9 @@ impl Session {
                 self.marker.snapshot = Some(snapshot);
             }
         }
-        self.markers.write(&self.marker).map_err(marker_error)?;
+        if self.marker.release != ReleaseKind::Unneeded {
+            self.markers.write(&self.marker).map_err(marker_error)?;
+        }
         self.active = true;
         let info = device.init()?;
 
@@ -360,12 +373,10 @@ impl Drop for Session {
 
 /// Releases a device as its marker says.
 fn release(device: &mut dyn Device, marker: &Marker) -> Result<(), DeviceError> {
-    let usable = match marker.release {
-        ReleaseKind::Command => true,
-        ReleaseKind::Snapshot => marker.snapshot.is_some(),
-        ReleaseKind::None => false,
-    };
-    if !usable {
+    if marker.release == ReleaseKind::Unneeded {
+        return Ok(());
+    }
+    if !marker.has_way_back() {
         tracing::warn!(
             device = marker.name,
             "no way back, the last state stays until power off"

@@ -140,6 +140,7 @@ fn describe(device: &str, entry: &Entry) -> String {
         ReleaseKind::None => {
             "  When glint stops, it keeps its last state until the power is off.\n"
         }
+        ReleaseKind::Unneeded => "  It keeps running by itself. glint only changes its settings.\n",
     };
     if let Some(risk) = entry.driver.risk {
         let _ = writeln!(text, "  RISK: {risk}");

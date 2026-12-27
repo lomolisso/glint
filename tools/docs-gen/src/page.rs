@@ -33,6 +33,7 @@ const LEGEND: &str = "
 | `command` | A fixed sequence returns the device to its own stored behavior |
 | `snapshot` | The state read before the first write is written back |
 | `none` | No way back is known. Lights and panels keep their last state until power off |
+| `unneeded` | Nothing. The device always runs by itself, and glint only changes its settings |
 
 | Probe | What it takes to find out whether the device answers |
 |---|---|

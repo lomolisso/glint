@@ -1,0 +1,126 @@
+schema = 1
+id = "glorious-gmmk-pro"
+name = "Glorious GMMK PRO, ANSI layout"
+type = "keyboard"
+protocol = "glorious-gmmk"
+verification = "unverified"
+sources = [
+    "Glorious CORE 2.1.25, handler of the GMMK PRO",
+    "firmware v0045 of the keyboard",
+    "QMK keyboards/gmmk/pro/rev1/ansi, for the places of the lights",
+]
+
+[match.hid]
+vendor = 0x320f
+product = 0x5044
+# The other interfaces carry the keys.
+interface = 2
+usage-page = 0xff01
+usage = 1
+
+[protocol-params]
+dark-keys = ["knob"]
+
+[protocol-params.keys]
+esc = 0
+f1 = 1
+f2 = 2
+f3 = 3
+f4 = 4
+f5 = 5
+f6 = 6
+f7 = 7
+f8 = 8
+f9 = 9
+f10 = 10
+f11 = 11
+f12 = 12
+print-screen = 13
+knob = 14
+grave = 20
+1 = 21
+2 = 22
+3 = 23
+4 = 24
+5 = 25
+6 = 26
+7 = 27
+8 = 28
+9 = 29
+0 = 30
+minus = 31
+equal = 32
+backspace = 33
+delete = 34
+tab = 40
+q = 41
+w = 42
+e = 43
+r = 44
+t = 45
+y = 46
+u = 47
+i = 48
+o = 49
+p = 50
+left-bracket = 51
+right-bracket = 52
+backslash = 53
+page-up = 54
+caps-lock = 60
+a = 61
+s = 62
+d = 63
+f = 64
+g = 65
+h = 66
+j = 67
+k = 68
+l = 69
+semicolon = 70
+quote = 71
+enter = 73
+page-down = 74
+shift = 80
+z = 81
+x = 82
+c = 83
+v = 84
+b = 85
+n = 86
+m = 87
+comma = 88
+period = 89
+slash = 90
+right-shift = 91
+up = 93
+end = 94
+ctrl = 100
+super = 101
+alt = 102
+space = 105
+right-alt = 108
+fn = 109
+right-ctrl = 110
+left = 112
+down = 113
+right = 114
+
+# From the back to the front.
+[protocol-params.other-lights]
+side-left-1 = 15
+side-left-2 = 16
+side-left-3 = 17
+side-left-4 = 18
+side-left-5 = 35
+side-left-6 = 36
+side-left-7 = 37
+side-left-8 = 38
+side-right-1 = 55
+side-right-2 = 56
+side-right-3 = 57
+side-right-4 = 58
+side-right-5 = 75
+side-right-6 = 76
+side-right-7 = 77
+side-right-8 = 78
