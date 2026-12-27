@@ -434,7 +434,7 @@ fn catalog() -> Catalog {
     Catalog::new(DRIVERS, files).unwrap_or_else(|e| panic!("{e:?}"))
 }
 
-fn found(name: &str, node: &str) -> Found {
+pub fn found(name: &str, node: &str) -> Found {
     let product = match name {
         "toy-hub" => 1,
         "toy-screen" => 2,

@@ -23,6 +23,7 @@ use crate::values::{CpuLoad, Values};
 
 /// Time between two frames. Slower devices take the newest one when they are ready.
 const FRAME: Duration = Duration::from_millis(33);
+/// Time between two looks at the devices and temperatures while nothing moves.
 const IDLE: Duration = Duration::from_millis(500);
 /// Shown until someone sets a first look, where taking control ended the own lights of a device.
 const FIRST_LIGHT: Rgb = Rgb::new(64, 64, 64);
@@ -126,11 +127,15 @@ impl Lights {
             Some(show) => self.render(now.saturating_duration_since(show.start)),
             None => self.first_light(),
         };
+        let moves = !overrides.is_empty() || self.lamps.iter().any(|l| l.effect.moves());
         for (device, (_, colors)) in overrides {
             frames.insert(device, colors);
         }
         for (device, frame) in frames {
             self.post(now, device, frame);
+        }
+        if !moves {
+            return next;
         }
         // A picture that is due shortly after the next frame takes that frame along.
         match now + FRAME {

@@ -43,9 +43,6 @@ one kind are kept, 2 by default.
 > [!CAUTION]
 > Read the file before you share it. Masking only finds the serial numbers you name.
 
-> [!NOTE]
-> Planned: recording with glint itself, while it controls a device.
-
 ## What is compared
 
 Bytes inside an operation must be equal. The order of operations is glint's own, because it differs

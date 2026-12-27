@@ -120,6 +120,22 @@ One `[[cooling]]` section per channel, only for protocols with cooling.
 
 No parameters.
 
+### `logitech-hidpp`
+
+| Key | Meaning |
+|---|---|
+| `lights` | Names of the lights, in the order in which glint controls them |
+| `stored-lights` | The same names in the order in which a stored profile has them, at most 2 |
+| `buttons` | Names of the buttons, in the order of a stored profile, at most 16 |
+
+### `glorious-gmmk`
+
+| Key | Meaning |
+|---|---|
+| `keys` | Names of the keys with their place in the tables of the keyboard, 0 to 119 |
+| `other-lights` | The same for lights that are not under a key |
+| `dark-keys` | Keys without a light, such as a knob |
+
 ## Local files
 
 > [!NOTE]

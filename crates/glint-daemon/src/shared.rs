@@ -130,8 +130,8 @@ pub struct Shared {
     pub events: Sender<Event>,
     config: Mutex<Arc<Config>>,
     threads: Mutex<Threads>,
-    /// Which device uses which node.
-    nodes: Mutex<BTreeMap<String, PathBuf>>,
+    /// Where each device was found last.
+    nodes: Mutex<BTreeMap<String, Found>>,
     stopping: AtomicBool,
     stopped: (Mutex<()>, Condvar),
 }
@@ -172,17 +172,18 @@ impl Shared {
     }
 
     /// Picks the node of a device from the places where one like it was found: the one it had, else
-    /// one that no equal device uses. A bus is shared by different devices.
+    /// one that no equal device uses. A different device that was there before does not count: after
+    /// a replug, nodes can be swapped.
     pub fn claim(&self, name: &str, found: Vec<Found>) -> Option<Found> {
         let mut nodes = lock(&self.nodes);
-        let own = |f: &Found| nodes.get(name).is_some_and(|node| node == f.node());
+        let own = |f: &Found| nodes.get(name) == Some(f);
         let free = |f: &Found| {
             let mut others = nodes.iter().filter(|(other, _)| *other != name);
-            f.i2c_bus().is_some() || !others.any(|(_, node)| node == f.node())
+            f.i2c_bus().is_some() || !others.any(|(_, used)| used == f)
         };
         let pick = found.iter().find(|f| own(f));
         let pick = pick.or_else(|| found.iter().find(|f| free(f))).cloned()?;
-        nodes.insert(name.into(), pick.node().into());
+        nodes.insert(name.into(), pick.clone());
         Some(pick)
     }
 

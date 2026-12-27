@@ -278,6 +278,11 @@ impl Effect {
         })
     }
 
+    /// Whether the picture changes with time alone.
+    pub fn moves(&self) -> bool {
+        !matches!(self.kind, Kind::Solid | Kind::Temperature)
+    }
+
     /// Fills `leds` for the time since the effect started. `temperature` is for the effects that
     /// show one, and `None` while its source has failed, which shows the hottest color.
     pub fn render(&mut self, time: Duration, temperature: Option<Celsius>, leds: &mut [Rgb]) {

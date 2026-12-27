@@ -317,13 +317,6 @@ impl Unit {
         if self.config.enabled == Some(false) {
             return self.publish(|d| d.state = State::Disabled);
         }
-        if let Some(tool) = sys::other_tool(&self.shared.system.proc) {
-            let error = format!(
-                "{tool} is running, stop it and run {}",
-                glint_client::as_admin("glint reload")
-            );
-            return self.give_up(&error);
-        }
         // Every time, because another device can have the node by now.
         if !self.find() {
             if !self.lost {
@@ -331,6 +324,13 @@ impl Unit {
             }
             self.start_at = Some(now + RECONNECT);
             return;
+        }
+        if let Some(tool) = sys::other_tool(&self.shared.system.proc) {
+            let error = format!(
+                "{tool} is running, stop it and run {}",
+                glint_client::as_admin("glint reload")
+            );
+            return self.give_up(&error);
         }
         let detected = Detected {
             name: self.member.name.clone(),
@@ -611,11 +611,10 @@ impl Unit {
         };
         match live.session.resume() {
             Ok(info) => {
-                let (mut keeper, before) = (live.keeper, self.channels());
+                let mut keeper = live.keeper;
                 self.started(now, live.session, info);
-                if before == self.channels()
-                    && let Some(live) = &mut self.live
-                {
+                if let Some(live) = &mut self.live {
+                    keeper.set_channels(live.session.channels(), now);
                     keeper.restarted(now);
                     live.keeper = keeper;
                 }
@@ -626,10 +625,5 @@ impl Unit {
                 self.failed(now, &error);
             }
         }
-    }
-
-    fn channels(&self) -> Vec<CoolingChannel> {
-        let status = self.shared.board.get(&self.member.name);
-        status.map(|s| s.channels).unwrap_or_default()
     }
 }

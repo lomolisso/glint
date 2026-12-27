@@ -38,18 +38,9 @@ pub struct Fixture {
     pub store: Option<(&'static str, &'static str)>,
 }
 
-/// Runs all checks. A driver without fixtures passes only while its `open` returns
-/// [`DeviceError::NotImplemented`].
+/// Runs all checks.
 pub fn run(driver: &Driver, fixtures: Vec<Fixture>) {
-    if fixtures.is_empty() {
-        let opened = open(driver, &Fake::model(|_| None), "");
-        assert_eq!(
-            opened.err(),
-            Some(DeviceError::NotImplemented),
-            "`{}` needs fixtures",
-            driver.protocol
-        );
-    }
+    assert!(!fixtures.is_empty(), "`{}` needs fixtures", driver.protocol);
     for fixture in &fixtures {
         (driver.check)(fixture.file).expect("the data file is valid");
         let calls = normal_run(driver, fixture);

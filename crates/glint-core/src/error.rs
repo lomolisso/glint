@@ -37,6 +37,4 @@ pub enum DeviceError {
     /// Control was given back, see [`crate::session::Session::resume`].
     #[error("the device is released")]
     Released,
-    #[error("this driver is not implemented yet")]
-    NotImplemented,
 }

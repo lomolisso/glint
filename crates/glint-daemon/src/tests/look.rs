@@ -106,6 +106,21 @@ fn a_look_lights_what_it_names_and_darkens_the_rest() {
 }
 
 #[test]
+fn lights_that_do_not_move_let_the_thread_sleep() {
+    let rig = Rig::new(&["toy-light"]);
+    let (bench, mut lights_loop) = started(&rig);
+    let shared = bench.shared.clone();
+    let order = [("toy-light", "light")];
+    let mut pause = |effect, colors: &[&str]| {
+        let look = lights(light(effect, colors, &order));
+        shared.scene.set(look, &shared.board).unwrap();
+        lights_loop.paint(bench.now) - bench.now
+    };
+    assert!(pause("static", &["#010203"]) > Duration::from_millis(400));
+    assert!(pause("rainbow", &[]) < Duration::from_millis(40));
+}
+
+#[test]
 fn frames_from_a_client_end_with_it() {
     let rig = Rig::new(&["toy-light"]);
     let (mut bench, mut lights_loop) = started(&rig);

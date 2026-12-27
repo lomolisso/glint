@@ -412,7 +412,6 @@ dependencies = [
  "glint-core",
  "glint-daemon",
  "glint-drivers",
- "glint-effects",
  "insta",
  "serde_json",
  "tempfile",
@@ -448,7 +447,6 @@ dependencies = [
  "proptest",
  "serde",
  "tempfile",
- "thiserror 2.0.21",
  "toml",
  "tracing",
 ]
@@ -487,7 +485,6 @@ dependencies = [
  "serde_json",
  "signal-hook",
  "tempfile",
- "thiserror 2.0.21",
  "toml",
  "tracing",
  "tracing-subscriber",

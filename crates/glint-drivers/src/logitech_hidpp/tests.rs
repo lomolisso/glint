@@ -6,7 +6,7 @@ use glint_core::device::Values;
 use glint_core::recording::{Kind, Operation, Recording, Transfer, unhex};
 use glint_core::testing::Fake;
 use glint_core::testing::suite::{Fixture, Mark};
-use glint_core::{Device, DeviceError, Rgb, keys};
+use glint_core::{Device, DeviceError, Rgb, TransportError, keys};
 use proptest::prelude::*;
 
 use super::action::{self, Action};
@@ -282,6 +282,16 @@ fn lights_are_sent_as_by_g_hub_and_only_when_they_change() {
         (0x8070, 8, vec![]),
     ];
     assert_eq!(sent(&fake), expected);
+}
+
+#[test]
+fn an_unplugged_mouse_is_noticed_without_new_colors() {
+    let (fake, mut device) = started();
+    let lights = device.lighting().unwrap();
+    lights.set_leds(&[Rgb::BLACK; 2]).unwrap();
+    fake.unplug();
+    let error = lights.set_leds(&[Rgb::BLACK; 2]).unwrap_err();
+    assert_eq!(error, TransportError::Gone.into());
 }
 
 /// What was sent in a recorded operation, in the form of [`sent`].

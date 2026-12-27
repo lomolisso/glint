@@ -29,6 +29,7 @@ type Result<T> = std::result::Result<T, DeviceError>;
 /// How often and how long to wait for an answer.
 const TRIES: u32 = 50;
 const WAIT: Duration = Duration::from_millis(5);
+const LOOK_EVERY: Duration = Duration::from_secs(5);
 
 pub const DRIVER: Driver = Driver {
     protocol: "glorious-gmmk",
@@ -157,6 +158,15 @@ impl Device for Keyboard {
 
     fn release(&mut self, _: Option<&[u8]>) -> Result<()> {
         Ok(())
+    }
+
+    fn keepalive_every(&self) -> Option<Duration> {
+        Some(LOOK_EVERY)
+    }
+
+    /// The keyboard needs none. This only notices that it was unplugged, and sends nothing.
+    fn keepalive(&mut self) -> Result<()> {
+        Ok(self.io.drain()?)
     }
 
     fn settings(&mut self) -> Option<&mut dyn Settings> {

@@ -25,7 +25,8 @@ reference programs, and `schemas/` holds a JSON schema per protocol for editors.
 glint (CLI), themes, scripts
         | Varlink
      glintd ---- cooling thread: temperatures -> curves -> duties
-        |  \---- effects thread: effects -> colors per device
+        |  |---- effects thread: effects -> colors per device
+        |  \---- panels thread: values for screens that draw by themselves
         | newest value wins
   device threads, one per HID device or I2C bus
         | session: marker, init, release
@@ -70,6 +71,7 @@ Every driver declares how its device returns to its own behavior:
 | `Command` | A fixed sequence, with the reply checked |
 | `Snapshot` | The state read before the first write is written back |
 | `None` | No way back is known. Lights only: they keep their last colors until power off |
+| `Unneeded` | The device always runs by itself. glint only changes its settings, so nothing has to be given back |
 
 A session releases its device when it is dropped, after an error and on a normal stop. A crash is
 covered by the marker: it names the device and holds the snapshot, and `glint release` uses it on a

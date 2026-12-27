@@ -4,7 +4,6 @@
 pub mod hidraw;
 #[cfg(unix)]
 pub mod i2cdev;
-pub mod record;
 
 use std::time::Duration;
 
@@ -22,7 +21,8 @@ pub trait HidIo: Send {
     fn set_feature(&mut self, report: &[u8]) -> Result<()>;
     /// `buf[0]` selects the report. Returns its length.
     fn get_feature(&mut self, buf: &mut [u8]) -> Result<usize>;
-    /// Drops input reports that are already waiting.
+    /// Drops input reports that are already waiting. Sends nothing, so it is also a cheap way to
+    /// notice that the device is gone.
     fn drain(&mut self) -> Result<()>;
     /// Waits as the protocol demands. Tests record it instead.
     fn pause(&mut self, time: Duration) {

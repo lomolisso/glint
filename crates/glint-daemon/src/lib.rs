@@ -1,4 +1,5 @@
-//! The daemon: one thread per device or bus, one for cooling, one for effects and one per client.
+//! The daemon: one thread per device or bus, one each for cooling, effects and
+//! panels, and one per client.
 //!
 //! - [`device`] owns the devices. Everything that is sent to them passes through it.
 //! - [`cooling`] and [`lights`] compute what to send and post it to a [`mailbox`].

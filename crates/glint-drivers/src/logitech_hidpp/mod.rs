@@ -318,6 +318,8 @@ impl Lighting for Mouse {
             let message = format!("{} colors for {} lights", leds.len(), self.fixed.len());
             return Err(DeviceError::Invalid(message));
         }
+        // Colors that do not change send nothing, and an unplugged mouse should still be noticed.
+        self.io.drain()?;
         let lights = self.fixed.clone().into_iter().zip(self.shown.clone());
         for (light, (color, (effect, shown))) in (0_u8..).zip(leds.iter().zip(lights)) {
             if shown == Some(*color) {

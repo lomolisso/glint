@@ -10,7 +10,7 @@ use glint_core::{Frame, Rgb};
 use glint_effects::canvas::Canvas;
 use glint_effects::screen::Clip;
 
-use super::rig::{Bench, CONFIG, Rig};
+use super::rig::{Bench, CONFIG, Rig, found};
 use crate::mailbox::{Mode, Picture};
 
 const SECOND: Duration = Duration::from_secs(1);
@@ -159,6 +159,33 @@ fn a_device_under_control_is_released_when_it_is_given_up() {
     assert!(!marker(&rig, "toy-hub"));
 }
 
+/// After a restart the hub lists all its channels again until it knows better.
+#[test]
+fn a_restart_does_not_forget_a_stalled_pump() {
+    let (rig, mut bench) = hub();
+    rig.hardware("toy-hub").rpm = [0, 0];
+    rig.hardware("toy-hub").found = true;
+    run(&mut bench, 7);
+    assert!(bench.status("toy-hub").channels[0].stalled);
+    assert_eq!(bench.status("toy-hub").channels.len(), 1);
+    rig.hardware("toy-hub").found = false;
+    // Speeds fail until the hub is started again, which sets the mode.
+    rig.hardware("toy-hub").broken = vec![2];
+    rig.hardware("toy-hub").mode = 0;
+    for _ in 0..100 {
+        if rig.hardware("toy-hub").mode == 0 {
+            bench.pass(SECOND / 10);
+        }
+    }
+    rig.hardware("toy-hub").broken.clear();
+    bench.pass(SECOND / 2);
+    let status = bench.status("toy-hub");
+    assert_eq!(status.state, State::Running);
+    assert_eq!(status.channels.len(), 2, "it searches again");
+    run(&mut bench, 1);
+    assert!(bench.status("toy-hub").channels[0].stalled);
+}
+
 #[test]
 fn a_restart_heals_a_device_that_left_software_mode() {
     let (rig, mut bench) = hub();
@@ -240,6 +267,32 @@ fn a_device_that_was_unplugged_is_found_again_on_another_node() {
     run(&mut bench, 5);
     assert_eq!(bench.state("toy-hub"), State::Running);
     assert_eq!(duties(&rig), [60, 30]);
+}
+
+#[test]
+fn two_devices_can_swap_their_nodes() {
+    let rig = Rig::new(&["toy-hub", "toy-screen"]);
+    let shared = rig.bench().shared;
+    let place = |device: &str, node: &str| vec![found(device, node)];
+    let (hub, screen) = ("/fake/toy-hub", "/fake/toy-screen");
+    assert!(shared.claim("toy-hub", place("toy-hub", hub)).is_some());
+    assert!(
+        shared
+            .claim("toy-screen", place("toy-screen", screen))
+            .is_some()
+    );
+    assert!(shared.claim("toy-hub", place("toy-hub", screen)).is_some());
+    assert!(
+        shared
+            .claim("toy-screen", place("toy-screen", hub))
+            .is_some()
+    );
+    // An equal one cannot have the same node.
+    assert!(
+        shared
+            .claim("toy-hub-2", place("toy-hub", screen))
+            .is_none()
+    );
 }
 
 #[test]

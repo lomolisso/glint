@@ -179,6 +179,18 @@ fn probe(p: Probe) -> &'static str {
 mod tests {
     use super::*;
 
+    /// The two pages that are written by hand.
+    #[test]
+    fn every_protocol_is_explained() {
+        let protocols = include_str!("../../../docs/src/reference/protocols.md");
+        let files = include_str!("../../../docs/src/reference/data-files.md");
+        for driver in glint_drivers::DRIVERS {
+            let name = driver.protocol;
+            assert!(protocols.contains(&format!("\n## `{name}`\n")), "{name}");
+            assert!(files.contains(&format!("\n### `{name}`\n")), "{name}");
+        }
+    }
+
     #[test]
     fn every_shipped_device_is_on_the_page() {
         let catalog = glint_drivers::catalog().unwrap_or_else(|e| panic!("{e:?}"));

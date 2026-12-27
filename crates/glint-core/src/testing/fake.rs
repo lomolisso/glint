@@ -195,7 +195,12 @@ impl HidIo for Fake {
     }
 
     fn drain(&mut self) -> Result<()> {
-        self.state().replies.clear();
+        let mut state = self.state();
+        if state.unplugged {
+            state.calls += 1;
+            return Err(TransportError::Gone);
+        }
+        state.replies.clear();
         Ok(())
     }
 

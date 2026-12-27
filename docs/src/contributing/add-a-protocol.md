@@ -1,7 +1,12 @@
 # Add a protocol
 
-A protocol is one directory in `crates/glint-drivers/src` and one line in `lib.rs`. Nothing else
-changes.
+A protocol is one directory in `crates/glint-drivers/src` and one line in `lib.rs`. No other code
+changes, with two exceptions:
+
+- A new kind of device, such as a headset, also needs its name in `DeviceType` in
+  `glint-core/src/data.rs`.
+- `glint setup` offers a coolant temperature only for `corsair-hub`. A second protocol with one needs a
+  line in `sources` in `glint-cli/src/setup.rs`.
 
 ## 1. Write down the protocol
 
@@ -84,6 +89,9 @@ Write a [data file](add-a-device.md#3-write-the-file) for each device, then crea
 ```console
 $ GLINT_BLESS=1 cargo test -p glint-drivers
 ```
+
+Then explain the protocol in [Protocols](../reference/protocols.md) and its parameters in
+[Data files](../reference/data-files.md#parameters). A test looks for both.
 
 ## 5. Credit your source
 

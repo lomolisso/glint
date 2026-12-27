@@ -72,7 +72,11 @@ CoolerControl or liquidctl runs. Stop that program, then run `sudo glint reload`
 ## When a device disappears
 
 A USB device that is unplugged is looked for every 3 seconds and starts again by itself, at 100
-percent. A graphics card light that failed once is left alone until the daemon starts again.
+percent. A device without a serial number is recognized by its USB port, so plug it in where it was. After
+a move to another port, or for a device that is neither in the configuration nor was there at the start,
+restart the daemon.
+
+A graphics card light that failed once is left alone until the daemon starts again.
 
 ## Sleep
 

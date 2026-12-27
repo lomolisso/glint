@@ -40,7 +40,7 @@ Reference: OpenLinkHub, and a recording of it.
 
 ## `corsair-ddr5`
 
-References: OpenRGB and OpenLinkHub. No recording yet.
+References: OpenRGB and OpenLinkHub.
 
 - The light controller of slot 0 is at `0x18`. The next slots follow.
 - On DDR4 systems the same addresses belong to temperature sensors. So glint identifies each module
@@ -74,7 +74,7 @@ Reference: OpenRGB, and a log of the vendor software on an RTX 4090 MASTER, atta
 
 References: aorus-rtx30-lcd and aorus-lcd.
 
-- Every picture, text or animation is uploaded to flash memory, so glint does not support them.
+- Pictures and animations go to flash memory, so glint uploads one only on request, with `glint store`.
 - glint chooses a built-in layout and sends the values it shows.
 - Release: `none`.
 
