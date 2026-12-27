@@ -136,6 +136,11 @@ No parameters.
 | `other-lights` | The same for lights that are not under a key |
 | `dark-keys` | Keys without a light, such as a knob |
 
+### `vialrgb`
+
+No parameters. The keyboard says where its lights are. A data file for another keyboard only needs its
+name and USB numbers. Interface 1, usage page `0xff60` and usage `0x61` are the same for all.
+
 ## Local files
 
 > [!NOTE]

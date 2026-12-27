@@ -28,6 +28,7 @@ Each device reports its LEDs as zones, such as a pump ring, one fan or one mothe
 | Corsair hubs | Every LED |
 | Corsair Dominator memory | Every LED: five above the logo, two in it, five below |
 | MSI motherboard | Every LED on the addressable headers |
+| Keyboard with Vial firmware | Every LED, from left to right: `keys`, and `underglow` for those not under a key |
 | Gigabyte graphics card | 8 colors on each fan ring, one each for front, side and back. Cards without these in their data file have one color |
 
 The rings of a graphics card are visible only while its fans spin, and most cards stop them when they
@@ -142,6 +143,7 @@ look on that device until it disconnects or a look is set. Frames that come too 
 | Corsair hubs | 30 |
 | Gigabyte graphics card | 5, only the parts that change |
 | MSI motherboard | 18 |
+| Keyboard with Vial firmware | 30, only the parts that change |
 | Corsair memory | 15 |
 
 A look follows the same limits: each device gets a frame only as often as it takes one.
@@ -153,6 +155,6 @@ graphics driver, so one color at a time costs far less there.
 
 ## When glint stops
 
-Hubs and the MSI board return to their own colors. Memory and the graphics card have no known way
+Hubs, the MSI board and keyboards return to their own colors. Memory and the graphics card have no known way
 back, and keep the last colors until power off. See
 [Giving control back](devices.md#giving-control-back).

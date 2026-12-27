@@ -12,6 +12,7 @@ The devices that use it are under [Supported hardware](../hardware.md).
 | [`aorus-lcd`](#aorus-lcd) | LCD Edge View | | | | Built-in layouts, stored pictures |
 | [`logitech-hidpp`](#logitech-hidpp) | Logitech mice | Per light | | | |
 | [`glorious-gmmk`](#glorious-gmmk) | Glorious GMMK PRO | Built-in effects, stored colors per key | | | |
+| [`vialrgb`](#vialrgb) | Keyboards with Vial firmware | Per LED | | | |
 | [`msi-mystic-185`](#msi-mystic-185) | MSI motherboards | Per LED | | | |
 
 > [!NOTE]
@@ -113,6 +114,22 @@ keyboard yet.
 - glint sends commands 1 to 8 only. The one that starts a firmware update and the one that erases all
   settings are not in the driver.
 - Release: `unneeded`. The keyboard always runs by itself.
+
+## `vialrgb`
+
+References: the source of the Vial firmware, and OpenRGB. Not tried on a real keyboard yet.
+
+- Reports have 32 bytes. The keyboard sends each one back, with the values filled in if it was a question.
+  It answers `ff` to a command that it does not know.
+- The keyboard says how many lights it has, where they are, and which are not under a key. So one driver
+  fits every keyboard with this protocol.
+- In mode 1 the keyboard shows the colors it is sent, 9 per report. glint sends only reports that changed.
+  Colors and mode stay in memory, because saving needs a command that glint never sends.
+- Colors are sent as hue, saturation and brightness with 256 steps each. A color can be off by 5 of 255.
+- Every program that has the keyboard open sees all answers, so glint skips those it did not ask for.
+- glint sends five questions about the lights, and the two commands for mode and colors. Commands for keys,
+  macros, saving, resetting and the bootloader are not in the driver.
+- Release: the mode read before the first write is written back.
 
 ## `msi-mystic-185`
 

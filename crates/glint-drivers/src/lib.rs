@@ -41,6 +41,7 @@ drivers! {
     glorious_gmmk,
     logitech_hidpp,
     msi_mystic,
+    vialrgb,
 }
 
 static DEVICES: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/../../devices");

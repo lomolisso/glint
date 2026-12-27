@@ -104,6 +104,9 @@ choose one, glint stores it once, and it goes on without the computer. The keybo
 colors that are not stored. That is why it has settings but no zones for a [look](lighting.md): an
 animation from the computer would wear out its memory.
 
+With the open [Vial](https://get.vial.today) firmware, it is the other way round: the keyboard takes part in
+a look, and the Vial app sets the keys. glint does not change firmware.
+
 It has three profiles with three layers each. The names below begin with the place, such as
 `profile-1.layer-1.effect`.
 

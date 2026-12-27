@@ -449,11 +449,15 @@ fn only_the_vendor_channel_is_used() {
             name: String::new(),
             unique: String::new(),
         };
-        crate::catalog().unwrap().detect(vec![found])[0].entry.is_some()
+        let catalog = crate::catalog().unwrap();
+        let entry = catalog.detect(vec![found]).remove(0).entry;
+        entry.map(|entry| entry.info.protocol.clone())
     };
-    assert!(recognized(2, (0xff01, 1)));
-    assert!(!recognized(0, (1, 6)));
-    assert!(!recognized(1, (0x0c, 1)));
+    assert_eq!(recognized(2, (0xff01, 1)).as_deref(), Some("glorious-gmmk"));
+    assert_eq!(recognized(0, (1, 6)), None);
+    assert_eq!(recognized(1, (0x0c, 1)), None);
+    // The same keyboard with the open firmware.
+    assert_eq!(recognized(1, (0xff60, 0x61)).as_deref(), Some("vialrgb"));
 }
 
 #[test]

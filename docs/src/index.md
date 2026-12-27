@@ -37,7 +37,7 @@ daemon owns the devices, and a command line, themes and scripts talk to it.
 | Corsair memory: colors | Works, tested on hardware |
 | AORUS RTX 4090 MASTER: lights and screen pictures | Work, tested on hardware |
 | Values on the AORUS screen | Exist, tested without hardware |
-| Driver for the MSI motherboard | Exists, tested without hardware |
+| Drivers for the MSI motherboard and keyboards with Vial firmware | Exist, tested without hardware |
 | Windows | Works, tested on hardware |
 | REST API, interactive editor, terminal preview | Planned, see the [backlog](https://github.com/lomolisso/glint/blob/main/BACKLOG.md) |
 

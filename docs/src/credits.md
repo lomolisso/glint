@@ -8,7 +8,8 @@ glint takes from each project, and where and why it does something else.
 | Project | License | What glint uses |
 |---|---|---|
 | [OpenLinkHub](https://github.com/jurkovic-nikola/OpenLinkHub) | GPL-3.0-or-later | Corsair hubs and LCD cap, part of the DDR5 driver, all effects but `flow`, the idea of the gauges and the orbit |
-| [OpenRGB](https://gitlab.com/CalcProgrammer1/OpenRGB) | GPL-2.0-or-later | Gigabyte graphics cards, MSI motherboards, identification of DDR5 modules, live lights of Logitech mice |
+| [OpenRGB](https://gitlab.com/CalcProgrammer1/OpenRGB) | GPL-2.0-or-later | Gigabyte graphics cards, MSI motherboards, identification of DDR5 modules, live lights of Logitech mice, keyboards with Vial firmware |
+| [vial-qmk](https://github.com/vial-kb/vial-qmk) | GPL-2.0-or-later | Lights of keyboards with Vial firmware |
 | [libratbag](https://github.com/libratbag/libratbag) | MIT | Stored profiles of Logitech mice |
 | [liquidctl](https://github.com/liquidctl/liquidctl) | GPL-3.0-or-later | Protocol notes on the Commander Core, safety practice, tests with fake devices |
 | [aorus-rtx30-lcd](https://github.com/whiwoon/aorus-rtx30-lcd) | MIT | Protocol of the LCD Edge View panel |

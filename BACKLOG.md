@@ -18,7 +18,8 @@ These would change that stored behavior:
 
 - Fan curves for graphics cards. The card's own control has to return after every exit or crash.
 - The remaining modes of the AORUS graphics card screen, such as custom text.
-- Keyboards with QMK firmware through the VIA and Vial protocols. One driver would cover many models.
+- Keys, layers and macros of keyboards with Vial firmware. Today glint controls their lights only.
+- Lights of keyboards with other QMK firmware. VIA alone has no command for single lights.
 - REST API, interactive configuration editor, preview of the lights in the terminal.
 
 ## Known problems

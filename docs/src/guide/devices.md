@@ -56,7 +56,7 @@ If any step fails, glint gives the device back.
 | Release | What happens | Used for |
 |---|---|---|
 | `command` | A fixed sequence, with the reply checked | Every driver with cooling, and the LCD cap |
-| `snapshot` | The state read before the first write is written back | MSI motherboard lights |
+| `snapshot` | The state read before the first write is written back | MSI motherboard lights, keyboards with Vial firmware |
 | `none` | Nothing. The last state stays until power off | Memory, graphics card lights and panel |
 
 A driver that controls cooling without a `command` release does not compile.
@@ -68,6 +68,9 @@ tools before you run glint on a device they control.
 
 The daemon refuses to start twice. It also takes no device while OpenLinkHub, OpenRGB,
 CoolerControl or liquidctl runs. Stop that program, then run `sudo glint reload`.
+
+glint does not notice the Vial app. While you use it, turn the keyboard off for glint: set
+`enabled = false` for it in the [configuration](cooling.md), then run `sudo glint reload`.
 
 ## When a device disappears
 

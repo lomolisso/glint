@@ -1,0 +1,17 @@
+schema = 1
+id = "glorious-gmmk-pro-vial"
+name = "Glorious GMMK PRO with Vial firmware, ANSI layout"
+type = "keyboard"
+protocol = "vialrgb"
+verification = "unverified"
+sources = ["vial-qmk quantum/vialrgb.c", "vial-qmk keyboards/gmmk/pro/rev1/ansi"]
+
+[match.hid]
+vendor = 0x320f
+product = 0x5044
+# The others carry the keys. In the original firmware, this one has other usages.
+interface = 1
+usage-page = 0xff60
+usage = 0x61
+
+[protocol-params]
