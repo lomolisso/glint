@@ -339,6 +339,22 @@ fn every_effect_is_found_again() {
     }
 }
 
+/// As on a real keyboard: the brightness keys do not change the one stored with the effect.
+#[test]
+fn the_brightness_is_that_of_the_layer() {
+    let mut model = Model::new();
+    model.flash.get_mut(&effect(1, [1, 1])).unwrap()[1] = 0;
+    model.flash.get_mut(&0x5000).unwrap()[7] = 12;
+    let fake = modeled(model);
+    let mut device = started(&fake);
+    let name = "profile-1.layer-1.effect";
+    assert_eq!(shown(&mut *device)[name], "glorious speed 50% brightness 60%");
+    let new = values(&[(name, "glorious speed 50% brightness 80%")]);
+    change(&mut *device, &new).unwrap();
+    assert_eq!(shown(&mut *device)[name], "glorious speed 50% brightness 80%");
+    assert_eq!(written(&fake)[0][..9], [7, 7, 1, 1, 1, 0, 1, 0, 16]);
+}
+
 #[test]
 fn macros_share_a_number_and_get_a_new_one() {
     let fake = keyboard();
@@ -472,10 +488,11 @@ proptest! {
 
     #[test]
     fn every_known_light_can_be_entered_again(effect in 0_u8..19, data: [u8; 10], color: [u8; 5]) {
-        if let Some(text) = light::text(effect, data) {
+        if let Some(text) = light::text(effect, data[1], data) {
             let (again, data) = light::parse(&text).unwrap();
             prop_assert_eq!(again, effect);
-            prop_assert_eq!(light::text(effect, data.unwrap_or_default()), Some(text));
+            let data = data.unwrap_or_default();
+            prop_assert_eq!(light::text(effect, data[1], data), Some(text));
         }
         if let Some(text) = light::color_text(color) {
             let again = light::parse_color(&text, color[1]).unwrap();

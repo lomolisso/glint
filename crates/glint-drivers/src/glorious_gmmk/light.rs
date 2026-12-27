@@ -50,13 +50,14 @@ pub fn is_known(effect: u8) -> bool {
     usize::from(effect) < EFFECTS.len()
 }
 
-/// `None` for something glint does not know.
-pub fn text(effect: u8, data: Data) -> Option<String> {
+/// `None` for something glint does not know. The keyboard and its Fn keys use only the brightness
+/// of the layer, `level`. The one of the effect can be out of date.
+pub fn text(effect: u8, level: u8, data: Data) -> Option<String> {
     let (name, colored) = EFFECTS.get(usize::from(effect))?;
     if effect == 0 {
         return Some((*name).into());
     }
-    let [slow, level, all_colors, .., r, g, b] = data;
+    let [slow, _, all_colors, .., r, g, b] = data;
     let speed = 100_u8.checked_sub(slow)?;
     let brightness = level.checked_mul(5).filter(|percent| *percent <= 100)?;
     let color = match (colored, all_colors) {

@@ -155,8 +155,8 @@ impl Layer {
     }
 
     fn effect_text(&self) -> String {
-        let effect = self.properties.effect;
-        let text = light::text(effect, self.effect);
+        let Properties { effect, brightness, .. } = self.properties;
+        let text = light::text(effect, brightness, self.effect);
         text.unwrap_or_else(|| raw(&[&[effect], self.effect.as_slice()].concat()))
     }
 
