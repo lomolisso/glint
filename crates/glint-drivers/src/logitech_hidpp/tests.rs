@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use glint_core::bus::Found;
 use glint_core::data::Params as _;
 use glint_core::device::Values;
-use glint_core::recording::{Kind, Transfer, unhex};
+use glint_core::recording::{Kind, Operation, Recording, Transfer, unhex};
 use glint_core::testing::Fake;
 use glint_core::testing::suite::{Fixture, Mark};
 use glint_core::{Device, DeviceError, Rgb, keys};
@@ -15,6 +15,7 @@ use super::wire::{self, Answer, DpiRange, Geometry};
 use super::{Params, light, open};
 
 const FILE: &str = include_str!("../../../../devices/logitech-g502-hero.toml");
+const RECORDING: &str = include_str!("../../../../recordings/logitech-g502-hero.rec");
 
 /// Sectors that G HUB 2026.8 wrote, without the ff at the end of the last one.
 const DIRECTORY: &str = "0001010000020100000301000004010000050100ffff0000";
@@ -281,6 +282,69 @@ fn lights_are_sent_as_by_g_hub_and_only_when_they_change() {
         (0x8070, 8, vec![]),
     ];
     assert_eq!(sent(&fake), expected);
+}
+
+/// What was sent in a recorded operation, in the form of [`sent`].
+fn recorded(operation: &Operation) -> Vec<(u16, u8, Vec<u8>)> {
+    let requests = operation.transfers().filter(|t| t.kind == Kind::Out);
+    let requests = requests.map(|t| {
+        let page = match t.data[2] {
+            0x02 => 0x8070,
+            0x0c => 0x8100,
+            other => panic!("feature {other}"),
+        };
+        let end = t.data.iter().rposition(|b| *b != 0).unwrap().max(3);
+        (page, t.data[3] >> 4, t.data[4..=end].to_vec())
+    });
+    requests.filter(|request| (request.0, request.1) != (0x8100, 5)).collect()
+}
+
+/// The bytes a recorded save leaves in its sector.
+fn stored(operation: &Operation) -> Vec<u8> {
+    let data = operation.transfers().filter(|t| t.kind == Kind::Out && t.data[3] >> 4 == 7);
+    data.flat_map(|t| t.data[4..].to_vec()).collect()
+}
+
+#[test]
+fn a_real_mouse_got_the_same_bytes() {
+    let recording: Recording = RECORDING.parse().unwrap();
+    let saves: Vec<_> = recording.named("save-profile").collect();
+    let [light, light_back, buttons, buttons_back] = saves[..] else {
+        panic!("{} saves", saves.len());
+    };
+    let macros = recording.named("save-macro").next().unwrap();
+    let mut model = Model::new();
+    model.sectors.extend([
+        (1, stored(buttons)),
+        (3, stored(light)),
+        (4, stored(light)),
+        (5, stored(light_back)),
+        (7, stored(macros)),
+    ]);
+    let fake = modeled(model);
+    let mut device = open(Box::new(fake.clone()), FILE).unwrap();
+    device.init().unwrap();
+    assert_eq!(shown(&mut *device)["profile-1.button.dpi-up"], MACRO_TEXT);
+
+    let saved = |device: &mut dyn Device, new: &[(&str, &str)]| {
+        let before = sent(&fake).len();
+        change(device, new).unwrap();
+        sent(&fake).split_off(before)
+    };
+    let new = [("profile-5.light.logo", "fixed #8000fe")];
+    assert_eq!(saved(&mut *device, &new), recorded(light));
+    let new = [("profile-5.light.logo", "fixed #8000ff")];
+    assert_eq!(saved(&mut *device, &new), recorded(light_back));
+    let new = [("profile-1.button.sniper", "none"), ("profile-1.button.dpi-up", "none")];
+    assert_eq!(saved(&mut *device, &new), recorded(buttons_back));
+
+    let frames = recorded(recording.named("lights").next().unwrap());
+    let before = sent(&fake).len();
+    for frame in frames.chunks(2) {
+        let colors: Vec<_> = frame.iter().map(|(.., p)| Rgb::new(p[2], p[3], p[4])).collect();
+        device.lighting().unwrap().set_leds(&colors).unwrap();
+    }
+    assert_eq!(sent(&fake).split_off(before), frames);
 }
 
 #[test]

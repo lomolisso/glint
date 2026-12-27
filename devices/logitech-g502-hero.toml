@@ -3,7 +3,8 @@ id = "logitech-g502-hero"
 name = "Logitech G502 HERO"
 type = "mouse"
 protocol = "logitech-hidpp"
-verification = "unverified"
+verification = "hardware"
+evidence = ["recordings/logitech-g502-hero.rec"]
 sources = [
     "libratbag src/hidpp20.c",
     "OpenRGB LogitechProtocolCommon.cpp",

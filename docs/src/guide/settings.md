@@ -77,6 +77,9 @@ In a macro `+` presses a key, `-` releases it, and a time waits. It runs once pe
 released again. Keys are named by their place on a US keyboard, so with another layout `key z` can
 type another letter. One button of each profile must stay `mouse-left`.
 
+G HUB empties all macros in the mouse when a profile is turned off there, its own included. Keep a backup of your
+settings if you use both.
+
 | Light | Example |
 |---|---|
 | One color | `fixed #ff0000` |

@@ -1,0 +1,231 @@
+# glint driving a Logitech G502 HERO, firmware U1 27.03 B0010
+# A person saw the lights, the slower pointer, and keys and macros of two buttons.
+@ lights | the flow of a look
+1.242397 out 20 11 ff 02 3b 00 01 ff 00 07 02
+1.244067 in 20 11 ff 02 3b
+1.244093 out 20 11 ff 02 3b 01 01 ff 00 07 02
+1.246072 in 20 11 ff 02 3b
+1.275764 out 20 11 ff 02 3b 00 01 ff 00 0f 02
+1.278071 in 20 11 ff 02 3b
+1.278093 out 20 11 ff 02 3b 01 01 ff 00 0f 02
+1.280071 in 20 11 ff 02 3b
+@ save-profile | profile 5, `light.logo=fixed #8000fe`, read back
+0.020957 out 20 11 ff 0c 6b 00 05 00 00 01
+0.023051 in 20 11 ff 0c 6b
+0.023065 out 20 11 ff 0c 7b 01 00 00 00 19 00 00 00 00 00 00 00 00 ff ff ff
+0.025051 in 20 11 ff 0c 7b 00 01
+0.025062 out 20 11 ff 0c 7b ff 00 ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+0.027059 in 20 11 ff 0c 7b 00 02
+0.027073 out 20 11 ff 0c 7b 80 01 00 01 80 01 00 02 80 01 00 04 80 01 00 08
+0.029051 in 20 11 ff 0c 7b 00 03
+0.029065 out 20 11 ff 0c 7b 80 01 00 10 90 07 ff ff 90 04 ff ff 90 03 ff ff
+0.031056 in 20 11 ff 0c 7b 00 04
+0.031071 out 20 11 ff 0c 7b 90 0a ff ff 90 02 ff ff 90 01 ff ff ff ff ff ff
+0.033056 in 20 11 ff 0c 7b 00 05
+0.033075 out 20 11 ff 0c 7b ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+0.035056 in 20 11 ff 0c 7b 00 06
+0.035069 out 20 11 ff 0c 7b ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+0.037052 in 20 11 ff 0c 7b 00 07
+0.037065 out 20 11 ff 0c 7b ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+0.039057 in 20 11 ff 0c 7b 00 08
+0.039071 out 20 11 ff 0c 7b ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+0.041058 in 20 11 ff 0c 7b 00 09
+0.041097 out 20 11 ff 0c 7b ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+0.043064 in 20 11 ff 0c 7b 00 0a
+0.043094 out 20 11 ff 0c 7b ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+0.045054 in 20 11 ff 0c 7b 00 0b
+0.045077 out 20 11 ff 0c 7b ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+0.047059 in 20 11 ff 0c 7b 00 0c
+0.047112 out 20 11 ff 0c 7b ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+0.049062 in 20 11 ff 0c 7b 00 0d
+0.049093 out 20 11 ff 0c 7b 01 80 00 fe 00 00 00 00 00 00 00 01 80 00 ff
+0.051055 in 20 11 ff 0c 7b 00 0e
+0.051076 out 20 11 ff 0c 7b 00 00 00 00 00 00 ff ff ff ff ff ff ff ff ff ff
+0.053050 in 20 11 ff 0c 7b 00 0f
+0.053073 out 20 11 ff 0c 7b ff ff ff ff ff ff ff ff ff ff ff ff ff ff 2f ae
+0.055056 in 20 11 ff 0c 7b 00 10
+0.055092 out 20 11 ff 0c 8b
+0.268058 in 20 11 ff 0c 8b
+0.268094 out 20 11 ff 0c 5b 00 05
+0.272059 in 20 11 ff 0c 5b 01 00 00 00 19 00 00 00 00 00 00 00 00 ff ff ff
+0.272080 out 20 11 ff 0c 5b 00 05 00 10
+0.274056 in 20 11 ff 0c 5b ff 00 ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+0.274068 out 20 11 ff 0c 5b 00 05 00 20
+0.276058 in 20 11 ff 0c 5b 80 01 00 01 80 01 00 02 80 01 00 04 80 01 00 08
+0.276071 out 20 11 ff 0c 5b 00 05 00 30
+0.278057 in 20 11 ff 0c 5b 80 01 00 10 90 07 ff ff 90 04 ff ff 90 03 ff ff
+0.278164 out 20 11 ff 0c 5b 00 05 00 40
+0.280058 in 20 11 ff 0c 5b 90 0a ff ff 90 02 ff ff 90 01 ff ff ff ff ff ff
+0.280142 out 20 11 ff 0c 5b 00 05 00 50
+0.282059 in 20 11 ff 0c 5b ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+0.282167 out 20 11 ff 0c 5b 00 05 00 60
+0.284060 in 20 11 ff 0c 5b ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+0.284166 out 20 11 ff 0c 5b 00 05 00 70
+0.286060 in 20 11 ff 0c 5b ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+0.286098 out 20 11 ff 0c 5b 00 05 00 80
+0.288054 in 20 11 ff 0c 5b ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+0.288067 out 20 11 ff 0c 5b 00 05 00 90
+0.290059 in 20 11 ff 0c 5b ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+0.290073 out 20 11 ff 0c 5b 00 05 00 a0
+0.292059 in 20 11 ff 0c 5b ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+0.292077 out 20 11 ff 0c 5b 00 05 00 b0
+0.294060 in 20 11 ff 0c 5b ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+0.294076 out 20 11 ff 0c 5b 00 05 00 c0
+0.296060 in 20 11 ff 0c 5b ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+0.296075 out 20 11 ff 0c 5b 00 05 00 d0
+0.298061 in 20 11 ff 0c 5b 01 80 00 fe 00 00 00 00 00 00 00 01 80 00 ff
+0.298114 out 20 11 ff 0c 5b 00 05 00 e0
+0.300060 in 20 11 ff 0c 5b 00 00 00 00 00 00 ff ff ff ff ff ff ff ff ff ff
+0.300094 out 20 11 ff 0c 5b 00 05 00 f0
+0.302059 in 20 11 ff 0c 5b ff ff ff ff ff ff ff ff ff ff ff ff ff ff 2f ae
+@ save-profile | profile 5, the old color
+0.347224 out 20 11 ff 0c 6b 00 05 00 00 01
+0.349053 in 20 11 ff 0c 6b
+0.349064 out 20 11 ff 0c 7b 01 00 00 00 19 00 00 00 00 00 00 00 00 ff ff ff
+0.351058 in 20 11 ff 0c 7b 00 01
+0.351069 out 20 11 ff 0c 7b ff 00 ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+0.353054 in 20 11 ff 0c 7b 00 02
+0.353073 out 20 11 ff 0c 7b 80 01 00 01 80 01 00 02 80 01 00 04 80 01 00 08
+0.355055 in 20 11 ff 0c 7b 00 03
+0.355085 out 20 11 ff 0c 7b 80 01 00 10 90 07 ff ff 90 04 ff ff 90 03 ff ff
+0.357055 in 20 11 ff 0c 7b 00 04
+0.357083 out 20 11 ff 0c 7b 90 0a ff ff 90 02 ff ff 90 01 ff ff ff ff ff ff
+0.359060 in 20 11 ff 0c 7b 00 05
+0.359084 out 20 11 ff 0c 7b ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+0.361060 in 20 11 ff 0c 7b 00 06
+0.361074 out 20 11 ff 0c 7b ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+0.363060 in 20 11 ff 0c 7b 00 07
+0.363073 out 20 11 ff 0c 7b ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+0.365065 in 20 11 ff 0c 7b 00 08
+0.365079 out 20 11 ff 0c 7b ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+0.367060 in 20 11 ff 0c 7b 00 09
+0.367072 out 20 11 ff 0c 7b ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+0.369060 in 20 11 ff 0c 7b 00 0a
+0.369074 out 20 11 ff 0c 7b ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+0.371059 in 20 11 ff 0c 7b 00 0b
+0.371073 out 20 11 ff 0c 7b ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+0.373056 in 20 11 ff 0c 7b 00 0c
+0.373074 out 20 11 ff 0c 7b ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+0.375064 in 20 11 ff 0c 7b 00 0d
+0.375096 out 20 11 ff 0c 7b 01 80 00 ff 00 00 00 00 00 00 00 01 80 00 ff
+0.377064 in 20 11 ff 0c 7b 00 0e
+0.377097 out 20 11 ff 0c 7b 00 00 00 00 00 00 ff ff ff ff ff ff ff ff ff ff
+0.379063 in 20 11 ff 0c 7b 00 0f
+0.379076 out 20 11 ff 0c 7b ff ff ff ff ff ff ff ff ff ff ff ff ff ff 45 24
+0.381065 in 20 11 ff 0c 7b 00 10
+0.381083 out 20 11 ff 0c 8b
+0.594066 in 20 11 ff 0c 8b
+@ save-macro | sector for macros
+0.668517 out 20 11 ff 0c 6b 00 07 00 00 01
+0.670064 in 20 11 ff 0c 6b
+0.670085 out 20 11 ff 0c 7b 43 00 04 40 00 32 44 00 04 40 00 32 43 02 e1 40
+0.672068 in 20 11 ff 0c 7b 00 01
+0.672098 out 20 11 ff 0c 7b 00 32 43 00 05 40 00 32 44 00 05 40 00 32 44 02
+0.674067 in 20 11 ff 0c 7b 00 02
+0.674106 out 20 11 ff 0c 7b e1 40 00 32 43 00 06 40 00 32 44 00 06 ff ff ff
+0.676066 in 20 11 ff 0c 7b 00 03
+0.676082 out 20 11 ff 0c 7b ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+0.678065 in 20 11 ff 0c 7b 00 04
+0.678078 out 20 11 ff 0c 7b ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+0.680062 in 20 11 ff 0c 7b 00 05
+0.680084 out 20 11 ff 0c 7b ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+0.682057 in 20 11 ff 0c 7b 00 06
+0.682064 out 20 11 ff 0c 7b ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+0.684057 in 20 11 ff 0c 7b 00 07
+0.684062 out 20 11 ff 0c 7b ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+0.686064 in 20 11 ff 0c 7b 00 08
+0.686086 out 20 11 ff 0c 7b ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+0.688061 in 20 11 ff 0c 7b 00 09
+0.688072 out 20 11 ff 0c 7b ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+0.690062 in 20 11 ff 0c 7b 00 0a
+0.690071 out 20 11 ff 0c 7b ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+0.692062 in 20 11 ff 0c 7b 00 0b
+0.692087 out 20 11 ff 0c 7b ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+0.694065 in 20 11 ff 0c 7b 00 0c
+0.694094 out 20 11 ff 0c 7b ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+0.696065 in 20 11 ff 0c 7b 00 0d
+0.696095 out 20 11 ff 0c 7b ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+0.698064 in 20 11 ff 0c 7b 00 0e
+0.698083 out 20 11 ff 0c 7b ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+0.700065 in 20 11 ff 0c 7b 00 0f
+0.700107 out 20 11 ff 0c 7b ff ff ff ff ff ff ff ff ff ff ff ff ff ff 98 da
+0.702066 in 20 11 ff 0c 7b 00 10
+0.702101 out 20 11 ff 0c 8b
+0.889072 in 20 11 ff 0c 8b
+@ save-profile | profile 1, `button.sniper=dpi-shift` and `button.dpi-up` with the macro
+0.921125 out 20 11 ff 0c 6b 00 01 00 00 01
+0.923067 in 20 11 ff 0c 6b
+0.923092 out 20 11 ff 0c 7b 01 02 00 90 01 58 02 20 03 e8 03 00 00 ff ff ff
+0.925062 in 20 11 ff 0c 7b 00 01
+0.925096 out 20 11 ff 0c 7b ff 00 ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+0.927068 in 20 11 ff 0c 7b 00 02
+0.927092 out 20 11 ff 0c 7b 80 01 00 01 80 01 00 02 80 01 00 04 80 01 00 08
+0.929069 in 20 11 ff 0c 7b 00 03
+0.929115 out 20 11 ff 0c 7b 80 01 00 10 90 07 00 00 90 00 00 00 00 07
+0.931068 in 20 11 ff 0c 7b 00 04
+0.931185 out 20 11 ff 0c 7b 90 0a 00 00 90 02 00 00 90 01 00 00 ff ff ff ff
+0.933064 in 20 11 ff 0c 7b 00 05
+0.933150 out 20 11 ff 0c 7b ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+0.935065 in 20 11 ff 0c 7b 00 06
+0.935156 out 20 11 ff 0c 7b 00 07 00 2e 00 07 00 2e 00 07 00 2e 00 07 00 2e
+0.937069 in 20 11 ff 0c 7b 00 07
+0.937174 out 20 11 ff 0c 7b 00 07 00 2e 00 07 00 2e 00 07 00 2e 00 07 00 2e
+0.939068 in 20 11 ff 0c 7b 00 08
+0.939103 out 20 11 ff 0c 7b 00 07 00 2e 00 07 00 2e 00 07 00 2e ff ff ff ff
+0.941062 in 20 11 ff 0c 7b 00 09
+0.941086 out 20 11 ff 0c 7b ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+0.943073 in 20 11 ff 0c 7b 00 0a
+0.943095 out 20 11 ff 0c 7b 50 00 52 00 4f 00 46 00 49 00 4c 00 45 00 5f
+0.945071 in 20 11 ff 0c 7b 00 0b
+0.945093 out 20 11 ff 0c 7b 4e 00 41 00 4d 00 45 00 5f 00 44 00 45 00 46
+0.947067 in 20 11 ff 0c 7b 00 0c
+0.947174 out 20 11 ff 0c 7b 41 00 55 00 4c 00 54
+0.949063 in 20 11 ff 0c 7b 00 0d
+0.949149 out 20 11 ff 0c 7b 01 ff 00 00 00 00 00 00 00 00 00 01 ff 00 04
+0.951068 in 20 11 ff 0c 7b 00 0e
+0.951201 out 20 11 ff 0c 7b 00 00 00 00 00 00 ff ff ff ff ff ff ff ff ff ff
+0.953069 in 20 11 ff 0c 7b 00 0f
+0.953176 out 20 11 ff 0c 7b ff ff ff ff ff ff ff ff ff ff ff ff ff ff 9a 17
+0.955067 in 20 11 ff 0c 7b 00 10
+0.955177 out 20 11 ff 0c 8b
+1.142070 in 20 11 ff 0c 8b
+@ save-profile | profile 1, both buttons back to `none`
+72.043406 out 20 11 ff 0c 6b 00 01 00 00 01
+72.045011 in 20 11 ff 0c 6b
+72.045034 out 20 11 ff 0c 7b 01 02 00 90 01 58 02 20 03 e8 03 00 00 ff ff ff
+72.047018 in 20 11 ff 0c 7b 00 01
+72.047038 out 20 11 ff 0c 7b ff 00 ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+72.049017 in 20 11 ff 0c 7b 00 02
+72.049037 out 20 11 ff 0c 7b 80 01 00 01 80 01 00 02 80 01 00 04 80 01 00 08
+72.051017 in 20 11 ff 0c 7b 00 03
+72.051037 out 20 11 ff 0c 7b 80 01 00 10 90 00 00 00 90 00 00 00 90
+72.053012 in 20 11 ff 0c 7b 00 04
+72.053033 out 20 11 ff 0c 7b 90 0a 00 00 90 02 00 00 90 01 00 00 ff ff ff ff
+72.055016 in 20 11 ff 0c 7b 00 05
+72.055042 out 20 11 ff 0c 7b ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+72.057012 in 20 11 ff 0c 7b 00 06
+72.057033 out 20 11 ff 0c 7b 00 07 00 2e 00 07 00 2e 00 07 00 2e 00 07 00 2e
+72.059011 in 20 11 ff 0c 7b 00 07
+72.059039 out 20 11 ff 0c 7b 00 07 00 2e 00 07 00 2e 00 07 00 2e 00 07 00 2e
+72.061023 in 20 11 ff 0c 7b 00 08
+72.061056 out 20 11 ff 0c 7b 00 07 00 2e 00 07 00 2e 00 07 00 2e ff ff ff ff
+72.063016 in 20 11 ff 0c 7b 00 09
+72.063040 out 20 11 ff 0c 7b ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+72.065016 in 20 11 ff 0c 7b 00 0a
+72.065044 out 20 11 ff 0c 7b 50 00 52 00 4f 00 46 00 49 00 4c 00 45 00 5f
+72.067020 in 20 11 ff 0c 7b 00 0b
+72.067045 out 20 11 ff 0c 7b 4e 00 41 00 4d 00 45 00 5f 00 44 00 45 00 46
+72.069011 in 20 11 ff 0c 7b 00 0c
+72.069032 out 20 11 ff 0c 7b 41 00 55 00 4c 00 54
+72.071017 in 20 11 ff 0c 7b 00 0d
+72.071041 out 20 11 ff 0c 7b 01 ff 00 00 00 00 00 00 00 00 00 01 ff 00 04
+72.073017 in 20 11 ff 0c 7b 00 0e
+72.073044 out 20 11 ff 0c 7b 00 00 00 00 00 00 ff ff ff ff ff ff ff ff ff ff
+72.075016 in 20 11 ff 0c 7b 00 0f
+72.075041 out 20 11 ff 0c 7b ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff b7
+72.077012 in 20 11 ff 0c 7b 00 10
+72.077034 out 20 11 ff 0c 8b
+72.264022 in 20 11 ff 0c 8b
+@ dpi-shift | the button is held, then released. The byte is the step
+18.403305 in 20 11 ff 0c 10
+20.115324 in 20 11 ff 0c 10 02
