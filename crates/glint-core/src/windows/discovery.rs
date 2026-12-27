@@ -249,8 +249,7 @@ fn describe(path: &str, node: u32) -> Option<Found> {
         vendor,
         product,
         interface: interface(path),
-        usage_page: caps.usage_page,
-        usage: caps.usage,
+        usages: vec![(caps.usage_page, caps.usage)],
         name,
         unique,
     })

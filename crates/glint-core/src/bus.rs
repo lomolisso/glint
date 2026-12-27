@@ -30,9 +30,9 @@ pub enum Found {
         vendor: u16,
         product: u16,
         interface: Option<u8>,
-        /// First usage in the report descriptor.
-        usage_page: u16,
-        usage: u16,
+        /// Usage page and usage of every top-level collection. Linux has one node for all
+        /// collections of an interface, Windows one for each.
+        usages: Vec<(u16, u16)>,
         name: String,
         /// Serial number or USB path, to find the device again. Log at `debug` only.
         unique: String,
@@ -132,16 +132,16 @@ impl Match {
                     vendor,
                     product,
                     interface,
-                    usage_page,
-                    usage,
+                    usages,
                     ..
                 },
             ) => {
                 m.vendor == *vendor
                     && m.product == *product
                     && (m.interface.is_none() || m.interface == *interface)
-                    && fits(&m.usage_page, usage_page)
-                    && fits(&m.usage, usage)
+                    && usages
+                        .iter()
+                        .any(|(page, usage)| fits(&m.usage_page, page) && fits(&m.usage, usage))
             }
             (
                 Match::GpuI2c(m),
@@ -166,15 +166,14 @@ impl Match {
         }
     }
 
-    /// Whether some device could match both.
+    /// Whether some device could match both. Usages do not tell devices apart, because one node can
+    /// have several.
     pub fn overlaps(&self, other: &Match) -> bool {
         match (self, other) {
             (Match::Hid(a), Match::Hid(b)) => {
                 a.vendor == b.vendor
                     && a.product == b.product
                     && compatible(&a.interface, &b.interface)
-                    && compatible(&a.usage_page, &b.usage_page)
-                    && compatible(&a.usage, &b.usage)
             }
             (Match::GpuI2c(a), Match::GpuI2c(b)) => a == b,
             (Match::Memory(a), Match::Memory(b)) => {
@@ -262,8 +261,7 @@ mod tests {
             vendor: 0x1b1c,
             product: 0x0c32,
             interface: Some(interface),
-            usage_page: 0xff42,
-            usage: 1,
+            usages: vec![(0xff42, 1)],
             name: String::new(),
             unique: String::new(),
         };
@@ -272,6 +270,32 @@ mod tests {
         assert!(hid(None).matches(&found(1)));
         assert!(hid(None).overlaps(&hid(Some(1))));
         assert!(!hid(Some(0)).overlaps(&hid(Some(1))));
+    }
+
+    #[test]
+    fn any_collection_of_a_node_can_match() {
+        let wanted = |usage_page, usage| {
+            Match::Hid(HidMatch {
+                vendor: 1,
+                product: 2,
+                interface: None,
+                usage_page,
+                usage,
+            })
+        };
+        let found = Found::Hid {
+            node: "/dev/null".into(),
+            vendor: 1,
+            product: 2,
+            interface: Some(0),
+            usages: vec![(1, 6), (0xff00, 2)],
+            name: String::new(),
+            unique: String::new(),
+        };
+        assert!(wanted(Some(0xff00), Some(2)).matches(&found));
+        assert!(wanted(Some(0xff00), None).matches(&found));
+        assert!(!wanted(Some(0xff00), Some(6)).matches(&found), "of two");
+        assert!(wanted(Some(1), None).overlaps(&wanted(Some(0xff00), None)));
     }
 
     #[test]

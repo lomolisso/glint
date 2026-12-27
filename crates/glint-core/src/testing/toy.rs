@@ -202,8 +202,7 @@ pub fn found() -> Found {
         vendor: 0x1234,
         product: 0x5678,
         interface: Some(0),
-        usage_page: 1,
-        usage: 1,
+        usages: vec![(1, 1)],
         name: "Toy".into(),
         unique: "1".into(),
     }

@@ -84,7 +84,7 @@ parameters of that protocol. It never contains packets. See `devices/` for examp
 |---|---|
 | `schema` | Format version, 1 |
 | `id` | Stable name, the same as the file name |
-| `name`, `type` | For people: `hub`, `screen`, `memory`, `gpu` or `motherboard` |
+| `name`, `type` | For people: `hub`, `screen`, `memory`, `gpu`, `motherboard`, `keyboard` or `mouse` |
 | `protocol` | Name of the driver |
 | `verification` | `hardware`, `community` or `unverified` (default) |
 | `evidence` | Recordings in this repo, or links. Required unless unverified |

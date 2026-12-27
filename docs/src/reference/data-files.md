@@ -18,7 +18,7 @@ To write one, follow [Add a device](../contributing/add-a-device.md). This page 
 | `schema` | Yes | Format version, `1` |
 | `id` | Yes | Stable name in lower case letters, digits and hyphens. Equals the file name without `.toml` |
 | `name` | Yes | Name for people |
-| `type` | Yes | `hub`, `screen`, `memory`, `gpu` or `motherboard` |
+| `type` | Yes | `hub`, `screen`, `memory`, `gpu`, `motherboard`, `keyboard` or `mouse` |
 | `protocol` | Yes | Name of the driver, see [Protocols](protocols.md) |
 | `verification` | No | `hardware`, `community` or `unverified`, which is the default |
 | `evidence` | Unless unverified | List of recordings in the repository, or links |
@@ -34,7 +34,7 @@ Exactly one of these sections. All values are exact unless noted.
 |---|---|---|
 | `vendor`, `product` | Yes | USB IDs, such as `0x1b1c` |
 | `interface` | No | Interface number, if the device has several |
-| `usage-page`, `usage` | No | First usage in the report descriptor |
+| `usage-page`, `usage` | No | Usage page and usage of one of the top-level collections in the report descriptor |
 
 ### `[match.gpu-i2c]`
 

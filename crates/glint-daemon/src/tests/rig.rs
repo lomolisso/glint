@@ -459,8 +459,7 @@ fn found(name: &str, node: &str) -> Found {
         vendor: 1,
         product,
         interface: Some(0),
-        usage_page: 1,
-        usage: 1,
+        usages: vec![(1, 1)],
         name: name.into(),
         unique: name.into(),
     }

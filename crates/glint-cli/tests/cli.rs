@@ -214,7 +214,11 @@ fn sysfs(root: &Path) {
     fs::write(interface.join("bInterfaceNumber"), "00\n").unwrap();
     let uevent = "HID_ID=0003:00001B1C:00000C33\nHID_NAME=LCD Cap\nHID_UNIQ=SERIAL\n";
     fs::write(hid.join("uevent"), uevent).unwrap();
-    fs::write(hid.join("report_descriptor"), [0x05, 0x0c, 0x09, 0x01]).unwrap();
+    fs::write(
+        hid.join("report_descriptor"),
+        [0x05, 0x0c, 0x09, 0x01, 0xa1, 0x01],
+    )
+    .unwrap();
     symlink(&hid, class.join("device")).unwrap();
     for dir in ["class/hidraw", "class/i2c-dev/i2c-0"] {
         fs::create_dir_all(root.join(dir)).unwrap();

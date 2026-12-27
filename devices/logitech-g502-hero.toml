@@ -13,9 +13,11 @@ sources = [
 [match.hid]
 vendor = 0x046d
 product = 0xc08b
-# The other interface is the mouse itself.
+# The other interface is the mouse itself. This one also has keys, for macros.
 interface = 1
 usage-page = 0xff00
+# The channel for long messages.
+usage = 2
 
 [protocol-params]
 lights = ["primary", "logo"]

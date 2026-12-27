@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use glint_core::bus::Found;
 use glint_core::data::Params as _;
 use glint_core::device::Values;
 use glint_core::recording::{Kind, Transfer, unhex};
@@ -475,6 +476,30 @@ fn unknown_formats_are_refused() {
     let mut list = [0; 16];
     list[1..7].copy_from_slice(&[0x01, 0x90, 0x03, 0x20, 0x06, 0x40]);
     assert_eq!(DpiRange::read(&list), None);
+}
+
+/// Linux shows all collections of interface 1 as one node, Windows each as its own.
+#[test]
+fn the_interface_is_recognized() {
+    let recognized = |interface, usages: &[(u16, u16)]| {
+        let found = Found::Hid {
+            node: "/dev/null".into(),
+            vendor: 0x046d,
+            product: 0xc08b,
+            interface: Some(interface),
+            usages: usages.to_vec(),
+            name: String::new(),
+            unique: String::new(),
+        };
+        crate::catalog().unwrap().detect(vec![found])[0].entry.is_some()
+    };
+    let all = [(1, 6), (0x0c, 1), (1, 0x80), (0xff00, 1), (0xff00, 2)];
+    assert!(recognized(1, &all));
+    assert!(!recognized(0, &[(1, 2)]));
+    assert!(recognized(1, &[(0xff00, 2)]));
+    for other in &all[..4] {
+        assert!(!recognized(1, &[*other]));
+    }
 }
 
 #[test]

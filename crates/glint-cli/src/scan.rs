@@ -95,8 +95,7 @@ pub mod tests {
             vendor: 0x1b1c,
             product,
             interface: Some(interface),
-            usage_page: 0xff42,
-            usage: 1,
+            usages: vec![(0xff42, 1)],
             name: "Some name".into(),
             unique: "SERIAL".into(),
         }

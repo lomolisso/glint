@@ -77,7 +77,6 @@ fn hid(dir: &Path) -> Option<Found> {
     let mut id = value("HID_ID")?.split(':').skip(1).map(hex);
     let mut id = || u16::try_from(id.next()??).ok();
     let (vendor, product) = (id()?, id()?);
-    let (usage_page, usage) = first_usage(&fs::read(device.join("report_descriptor")).ok()?);
     // As in usb-0000:00:14.0-10.3/input0. The end is the interface.
     let usb_path = || value("HID_PHYS")?.split("/input").next();
     let serial = value("HID_UNIQ").filter(|serial| !serial.is_empty());
@@ -88,16 +87,16 @@ fn hid(dir: &Path) -> Option<Found> {
         // The parent of a USB HID device is its interface. Other buses have none.
         interface: text(device.join("../bInterfaceNumber"))
             .and_then(|number| u8::try_from(hex(&number)?).ok()),
-        usage_page,
-        usage,
+        usages: usages(&fs::read(device.join("report_descriptor")).ok()?),
         name: value("HID_NAME").unwrap_or_default().into(),
         unique: serial.or_else(usb_path).unwrap_or_default().into(),
     })
 }
 
-/// Usage page and usage of the first usage in a report descriptor, 0 if there is none.
-fn first_usage(descriptor: &[u8]) -> (u16, u16) {
-    let mut page = 0;
+/// Usage page and usage of every top-level collection in a report descriptor.
+fn usages(descriptor: &[u8]) -> Vec<(u16, u16)> {
+    let mut found = Vec::new();
+    let (mut page, mut usage, mut depth) = (0, None, 0u32);
     let mut rest = descriptor;
     while let Some((&prefix, tail)) = rest.split_first() {
         // The two lowest bits are the size of the data, the others say what it is.
@@ -110,13 +109,24 @@ fn first_usage(descriptor: &[u8]) -> (u16, u16) {
         match prefix & 0xfc {
             0x04 => page = low,
             // A usage of four bytes brings its own page.
-            0x08 if data.len() == 4 => return ((value >> 16) as u16, low),
-            0x08 => return (page, low),
+            0x08 if data.len() == 4 => usage = usage.or(Some(((value >> 16) as u16, low))),
+            0x08 => usage = usage.or(Some((page, low))),
+            0xa0 => {
+                if depth == 0 {
+                    found.push(usage.unwrap_or((page, 0)));
+                }
+                depth += 1;
+            }
+            0xc0 => depth = depth.saturating_sub(1),
             _ => {}
+        }
+        // A usage only counts up to the next main item.
+        if prefix & 0x0c == 0 {
+            usage = None;
         }
         rest = tail;
     }
-    (page, 0)
+    found
 }
 
 /// An adapter whose parent is a graphics card.
@@ -336,8 +346,7 @@ mod tests {
                 vendor,
                 product,
                 interface,
-                usage_page,
-                usage,
+                usages,
                 name,
                 unique,
             } = found
@@ -345,7 +354,7 @@ mod tests {
                 assert_eq!(name, "Some name");
                 let node = node.to_str().unwrap().to_owned();
                 let id = (vendor, product, interface.unwrap());
-                hids.push((node, id, (usage_page, usage), unique));
+                hids.push((node, id, usages, unique));
             }
         }
         let expected = [
@@ -356,7 +365,14 @@ mod tests {
             (10, (0x1b1c, 0x0c33, 0), (0x0c, 1), "0000000000001"),
             (12, (0x1462, 0x7d91, 0), (1, 0), "usb-0000:00:14.0-12"),
         ]
-        .map(|(n, id, usage, unique)| (format!("/dev/hidraw{n}"), id, usage, unique.to_owned()));
+        .map(|(n, id, usage, unique)| {
+            (
+                format!("/dev/hidraw{n}"),
+                id,
+                vec![usage],
+                unique.to_owned(),
+            )
+        });
         assert_eq!(hids, expected);
     }
 
@@ -462,12 +478,31 @@ mod tests {
 
     #[test]
     fn usages_are_read_in_every_size() {
-        assert_eq!(first_usage(&[0x05, 0x0c, 0x0a, 0x34, 0x12]), (0x0c, 0x1234));
-        assert_eq!(
-            first_usage(&[0x05, 0x0c, 0x0b, 0x02, 0x00, 0x42, 0xff]),
-            (0xff42, 2)
-        );
-        assert_eq!(first_usage(&[0x06, 0x42]), (0, 0), "cut off");
-        assert_eq!(first_usage(&[]), (0, 0));
+        let wide = [0x05, 0x0c, 0x0a, 0x34, 0x12, 0xa1, 0x01];
+        assert_eq!(usages(&wide), [(0x0c, 0x1234)]);
+        let with_page = [0x05, 0x0c, 0x0b, 0x02, 0x00, 0x42, 0xff, 0xa1, 0x01];
+        assert_eq!(usages(&with_page), [(0xff42, 2)]);
+        assert_eq!(usages(&[0x06, 0x42]), [], "cut off");
+        assert_eq!(usages(&[]), []);
+    }
+
+    /// Interface 1 of a Logitech G502 HERO: keys, media, power, and its own two channels.
+    #[test]
+    fn every_top_level_collection_is_found() {
+        let descriptor = [
+            0x05, 0x01, 0x09, 0x06, 0xa1, 0x01, 0x85, 0x01, 0x05, 0x07, 0x19, 0xe0, 0x29, 0xe7,
+            0x15, 0x00, 0x25, 0x01, 0x75, 0x01, 0x95, 0x08, 0x81, 0x02, 0x81, 0x03, 0x95, 0x06,
+            0x75, 0x08, 0x15, 0x00, 0x26, 0xa4, 0x00, 0x19, 0x00, 0x2a, 0xa4, 0x00, 0x81, 0x00,
+            0xc0, 0x05, 0x0c, 0x09, 0x01, 0xa1, 0x01, 0x85, 0x03, 0x75, 0x10, 0x95, 0x02, 0x15,
+            0x01, 0x26, 0x8c, 0x02, 0x19, 0x01, 0x2a, 0x8c, 0x02, 0x81, 0x00, 0xc0, 0x05, 0x01,
+            0x09, 0x80, 0xa1, 0x01, 0x85, 0x04, 0x75, 0x02, 0x95, 0x01, 0x15, 0x01, 0x25, 0x03,
+            0x09, 0x82, 0x09, 0x81, 0x09, 0x83, 0x81, 0x60, 0x75, 0x06, 0x81, 0x03, 0xc0, 0x06,
+            0x00, 0xff, 0x09, 0x01, 0xa1, 0x01, 0x85, 0x10, 0x75, 0x08, 0x95, 0x06, 0x15, 0x00,
+            0x26, 0xff, 0x00, 0x09, 0x01, 0x81, 0x00, 0x09, 0x01, 0x91, 0x00, 0xc0, 0x06, 0x00,
+            0xff, 0x09, 0x02, 0xa1, 0x01, 0x85, 0x11, 0x75, 0x08, 0x95, 0x13, 0x15, 0x00, 0x26,
+            0xff, 0x00, 0x09, 0x02, 0x81, 0x00, 0x09, 0x02, 0x91, 0x00, 0xc0,
+        ];
+        let expected = [(1, 6), (0x0c, 1), (1, 0x80), (0xff00, 1), (0xff00, 2)];
+        assert_eq!(usages(&descriptor), expected);
     }
 }
