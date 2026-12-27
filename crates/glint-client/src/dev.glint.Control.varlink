@@ -2,7 +2,8 @@
 # Cooling, and which devices glint may use, are set in /etc/glint/config.toml only.
 interface dev.glint.Control
 
-type Zone (name: string, leds: int)
+# `places` holds column and row of each LED, from the top left, if the device says where they are.
+type Zone (name: string, leds: int, places: ?[][]int)
 
 # `role` is what the limits follow. `asked` means that nobody has said yet what is plugged in, so
 # the channel counts as a pump.
@@ -45,7 +46,8 @@ type Segment (device: string, zone: string, leds: ?[]int)
 type Stop (at: float, color: string)
 
 # One effect over LEDs in the given order, also across devices. Colors are `#rrggbb`.
-# `sensor` drives the effects that follow a temperature.
+# `sensor` drives the effects that follow a temperature. `direction` lets `flow` move over the
+# places of the LEDs instead of their order.
 type Light (
   effect: string,
   colors: []string,
@@ -53,6 +55,7 @@ type Light (
   speed: ?float,
   brightness: ?int,
   sensor: ?SensorRef,
+  direction: ?(right, left, down, up),
   order: []Segment
 )
 

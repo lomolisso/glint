@@ -129,10 +129,7 @@ impl Device for Toy {
         }
         self.set_duties(&[Duty::full(0), Duty::full(1)])?;
         Ok(Info {
-            zones: vec![Zone {
-                name: "ring".into(),
-                leds: self.leds,
-            }],
+            zones: vec![Zone::new("ring", self.leds)],
             cooling: vec![0, 1],
             ..Info::default()
         })

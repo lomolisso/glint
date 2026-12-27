@@ -287,10 +287,7 @@ impl Device for Mouse {
         self.has_startup = self.startup()?.is_some();
         self.load_memory()?;
         self.control_lights(true)?;
-        let zone = |name: &String| Zone {
-            name: name.clone(),
-            leds: 1,
-        };
+        let zone = |name: &String| Zone::new(name, 1);
         Ok(Info {
             firmware: firmware.as_ref().and_then(wire::firmware),
             zones: self.params.lights.iter().map(zone).collect(),

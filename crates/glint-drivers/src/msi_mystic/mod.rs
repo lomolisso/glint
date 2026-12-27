@@ -73,10 +73,7 @@ impl data::Params for Params {
 impl Params {
     /// In wire order. A header counts as full, since nothing tells how many LEDs it has.
     fn zones(&self) -> Vec<Zone> {
-        let zone = |name: &str, leds: u8| Zone {
-            name: name.into(),
-            leds: leds.into(),
-        };
+        let zone = |name: &str, leds: u8| Zone::new(name, leds.into());
         let mut zones = Vec::new();
         for header in &self.headers {
             let name = match header {

@@ -226,7 +226,7 @@ impl Hub {
                     _ => format!("port {port}"),
                 };
                 let leds = leds.into();
-                zones.push(Zone { name, leds });
+                zones.push(Zone::new(name, leds));
             }
         }
         let types: Vec<_> = types.iter().map(Option::as_slice).collect();

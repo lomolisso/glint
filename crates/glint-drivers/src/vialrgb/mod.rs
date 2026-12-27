@@ -137,9 +137,14 @@ impl Device for Keyboard {
         let mode = self.mode()?;
         self.ask(&wire::set_mode(&mode.direct()))?;
 
-        let zone = |name: &str, underglow| Zone {
-            name: name.into(),
-            leds: lights.iter().filter(|(_, l)| l.underglow == underglow).count(),
+        let zone = |name: &str, underglow| {
+            let lights = lights.iter().filter(|(_, l)| l.underglow == underglow);
+            let places: Vec<_> = lights.map(|(_, l)| (l.x, l.y)).collect();
+            Zone {
+                name: name.into(),
+                leds: places.len(),
+                places,
+            }
         };
         let mut zones = vec![zone("keys", false), zone("underglow", true)];
         zones.retain(|zone| zone.leds > 0);

@@ -28,7 +28,7 @@ Each device reports its LEDs as zones, such as a pump ring, one fan or one mothe
 | Corsair hubs | Every LED |
 | Corsair Dominator memory | Every LED: five above the logo, two in it, five below |
 | MSI motherboard | Every LED on the addressable headers |
-| Keyboard with Vial firmware | Every LED, from left to right: `keys`, and `underglow` for those not under a key |
+| Keyboard with Vial firmware | Every LED, from left to right: `keys`, and `underglow` for those not under a key. `flow` can also go in a `direction` |
 | Gigabyte graphics card | 8 colors on each fan ring, one each for front, side and back. Cards without these in their data file have one color |
 
 The rings of a graphics card are visible only while its fans spin, and most cards stop them when they
@@ -59,6 +59,7 @@ look stays.
 | `speed` | Seconds per cycle in most effects, so larger is slower. Limited to 0.1 to 10, but `gradient` and `flow` may be slower |
 | `brightness` | 0 to 100, which is the default |
 | `stops` | Colors at places from 0 to 1 for `gradient` and `flow`, at temperatures in °C for the temperature effects. Two or more, other effects take none |
+| `direction` | `right`, `left`, `down` or `up`, for `flow` on a device that says where its LEDs are |
 | `sensor` | Device and sensor name for a temperature effect, such as `{ device = "corsair-commander-core", sensor = "coolant" }` |
 
 Without `sensor`, a temperature effect follows the processor, the first NVIDIA card, the hottest
@@ -132,6 +133,10 @@ stops = [
 ]
 order = [{ device = "corsair-commander-core", zone = "pump" }]
 ```
+
+On a keyboard, `direction = "down"` moves the colors from the top row to the bottom one, and every key in a
+row has the same color. The order of the LEDs does not matter then. All devices in this light have to
+say where their LEDs are, which only keyboards with Vial firmware do.
 
 ## Frames from other programs
 

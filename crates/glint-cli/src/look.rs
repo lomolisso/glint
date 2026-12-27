@@ -51,6 +51,7 @@ pub fn one_color(look: Look, devices: &[Device], color: String) -> Result<Look> 
         speed: None,
         brightness: None,
         sensor: None,
+        direction: None,
         stops: Vec::new(),
         order,
     };
@@ -62,7 +63,7 @@ pub fn one_color(look: Look, devices: &[Device], color: String) -> Result<Look> 
 
 #[cfg(test)]
 mod tests {
-    use glint_client::types::{Gauge, Orbit, Overlay, Panel, Screen, SensorRef, Stop};
+    use glint_client::types::{Direction, Gauge, Orbit, Overlay, Panel, Screen, SensorRef, Stop};
 
     use super::*;
 
@@ -112,6 +113,7 @@ mod tests {
                     device: "hub".into(),
                     sensor: "coolant".into(),
                 }),
+                direction: Some(Direction::Down),
                 stops: vec![Stop {
                     at: 0.5,
                     color: "#000000".into(),

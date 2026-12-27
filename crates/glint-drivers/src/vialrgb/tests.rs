@@ -166,6 +166,8 @@ fn lights_go_from_left_to_right() {
     let info = device.init().unwrap();
     let zones: Vec<_> = info.zones.iter().map(|z| (z.name.as_str(), z.leds)).collect();
     assert_eq!(zones, [("keys", 82), ("underglow", 16)]);
+    assert_eq!(info.zones[0].places[..2], [(0, 0), (0, 15)]);
+    assert_eq!(info.zones[1].places[7], (0, LIGHTS.iter().filter(|l| l.2 == 2).map(|l| l.1).max().unwrap()));
 
     // Every light gets its place in the frame as brightness.
     let frame: Vec<_> = (0..98).map(|n| Rgb::new(n, n, n)).collect();

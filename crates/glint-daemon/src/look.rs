@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
-use glint_client::types::{self, Light, Look, Panel, Screen};
+use glint_client::types::{self, Direction, Light, Look, Panel, Screen};
 use glint_core::device::{Overlay, PanelSettings, ScreenSettings, Zone};
 use glint_core::{Rgb, TempKind};
 use glint_effects::effect::{Effect, EffectConfig, Stop};
@@ -62,6 +62,21 @@ pub struct Lamp {
     pub effect: EffectConfig,
     pub order: Vec<Segment>,
     pub heat: Option<Heat>,
+    pub direction: Option<Direction>,
+}
+
+impl Lamp {
+    /// How far along the effect each LED is, if the look gives a direction.
+    pub fn places(&self, layout: &Layout) -> Result<Vec<f64>, glint_effects::Error> {
+        let (across, backwards) = match self.direction {
+            None => return Ok(Vec::new()),
+            Some(Direction::Right) => (true, false),
+            Some(Direction::Left) => (true, true),
+            Some(Direction::Down) => (false, false),
+            Some(Direction::Up) => (false, true),
+        };
+        layout.places(across, backwards)
+    }
 }
 
 /// What a gauge shows.
@@ -224,6 +239,7 @@ pub fn zones(status: &Status) -> Vec<Zone> {
         .map(|z| Zone {
             name: z.name.clone(),
             leds: z.leds as usize,
+            places: z.places.clone().unwrap_or_default(),
         })
         .collect()
 }
@@ -254,7 +270,8 @@ fn check(look: Look, board: &Board) -> Result<Show, String> {
     for light in &look.lights {
         let lamp = lamp(light)?;
         Effect::new(&lamp.effect, 0).map_err(|e| e.to_string())?;
-        Layout::new(&lamp.order, &all_zones).map_err(|e| e.to_string())?;
+        let layout = Layout::new(&lamp.order, &all_zones).map_err(|e| e.to_string())?;
+        lamp.places(&layout).map_err(|e| e.to_string())?;
         if let Some(heat) = &lamp.heat {
             check_sensor(heat, &running)?;
         }
@@ -425,7 +442,11 @@ fn lamp(light: &Light) -> Result<Lamp, String> {
         (Some(sensor), Some(_)) => Some(named_sensor(sensor)),
         (None, heat) => heat,
     };
+    if light.direction.is_some() && light.effect != "flow" {
+        return Err(format!("effect `{}` takes no direction", light.effect));
+    }
     Ok(Lamp {
+        direction: light.direction,
         effect: EffectConfig {
             effect: light.effect.clone(),
             colors: colors.collect::<Result<_, _>>()?,

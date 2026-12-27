@@ -97,6 +97,19 @@ impl Driver {
 pub struct Zone {
     pub name: String,
     pub leds: usize,
+    /// Column and row of each LED, from the top left, or empty if the device does not say.
+    pub places: Vec<(u8, u8)>,
+}
+
+impl Zone {
+    /// LEDs whose places are not known.
+    pub fn new(name: impl Into<String>, leds: usize) -> Self {
+        Self {
+            name: name.into(),
+            leds,
+            places: Vec::new(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -178,10 +178,7 @@ impl Device for Module {
         self.identified = true;
         Ok(Info {
             firmware: Some(firmware),
-            zones: vec![Zone {
-                name: "module".into(),
-                leds: self.params.leds.into(),
-            }],
+            zones: vec![Zone::new("module", self.params.leds.into())],
             ..Info::default()
         })
     }

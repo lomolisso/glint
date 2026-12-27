@@ -405,6 +405,7 @@ impl Unit {
                 .map(|z| types::Zone {
                     name: z.name.clone(),
                     leds: z.leds as u32,
+                    places: (!z.places.is_empty()).then(|| z.places.clone()),
                 })
                 .collect();
             device.channels = shown;

@@ -142,14 +142,20 @@ impl Device for Toy {
         if self.hub {
             self.request(&[2, 0, 100, 1, 100])?;
         }
-        let zone = |name: &str, leds| Zone {
-            name: name.into(),
-            leds,
-        };
+        let zone = |name: &str, leds| Zone::new(name, leds);
         Ok(Info {
             firmware: Some("1.0".into()),
             zones: match (self.hub, self.screen || self.panel) {
-                (true, _) => vec![zone("ring", 2), zone("fan", 1)],
+                (true, _) => {
+                    let places = vec![(0, 0), (0, 9)];
+                    vec![
+                        Zone {
+                            places,
+                            ..zone("ring", 2)
+                        },
+                        zone("fan", 1),
+                    ]
+                }
                 (_, true) => vec![],
                 _ => vec![zone("light", 1)],
             },

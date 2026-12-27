@@ -172,17 +172,10 @@ impl Device for Lights {
 impl Params {
     fn zones(&self) -> Vec<Zone> {
         if self.rings == 0 {
-            let name = "Card".into();
-            return vec![Zone { name, leds: 1 }];
+            return vec![Zone::new("Card", 1)];
         }
-        let rings = (1..=self.rings).map(|n| Zone {
-            name: format!("Fan {n}"),
-            leds: wire::RING,
-        });
-        let areas = self.areas.iter().map(|area| Zone {
-            name: area.name.clone(),
-            leds: 1,
-        });
+        let rings = (1..=self.rings).map(|n| Zone::new(format!("Fan {n}"), wire::RING));
+        let areas = self.areas.iter().map(|area| Zone::new(&area.name, 1));
         rings.chain(areas).collect()
     }
 }

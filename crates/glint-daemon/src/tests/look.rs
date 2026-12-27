@@ -5,7 +5,7 @@ use std::fs;
 use std::time::{Duration, Instant};
 
 use glint_client::types::{
-    Gauge, Light, Look, Orbit, Overlay, Panel, Screen, Segment, SensorRef, State,
+    Direction, Gauge, Light, Look, Orbit, Overlay, Panel, Screen, Segment, SensorRef, State,
 };
 use glint_core::device::Picture;
 use glint_core::{Area, Rgb};
@@ -22,6 +22,7 @@ fn light(effect: &str, colors: &[&str], order: &[(&str, &str)]) -> Light {
         speed: None,
         brightness: None,
         sensor: None,
+        direction: None,
         stops: vec![],
         order: order
             .iter()
@@ -103,6 +104,27 @@ fn a_look_lights_what_it_names_and_darkens_the_rest() {
     let next = rig.bench();
     next.shared.scene.restore(&next.shared.board);
     assert_eq!(next.shared.scene.look(), look);
+}
+
+#[test]
+fn a_flow_can_go_over_the_rows_of_a_device() {
+    let rig = Rig::new(&["toy-hub"]);
+    let (mut bench, mut lights_loop) = started(&rig);
+    let shared = bench.shared.clone();
+    let mut shown = |direction, zone| {
+        let mut flow = light("flow", &[], &[("toy-hub", zone)]);
+        flow.direction = Some(direction);
+        shared.scene.set(lights(flow), &shared.board)?;
+        paint(&mut bench, &mut lights_loop);
+        let leds = rig.hardware("toy-hub").leds.clone();
+        Ok::<_, String>((leds[..3].to_vec(), leds[3..6].to_vec()))
+    };
+    let (top, bottom) = shown(Direction::Right, "ring").unwrap();
+    assert_eq!(top, bottom, "one column");
+    let (top, bottom) = shown(Direction::Down, "ring").unwrap();
+    assert!(top[0] > 200 && bottom[2] > 200, "{top:?} {bottom:?}");
+    let error = shown(Direction::Down, "fan").unwrap_err();
+    assert!(error.contains("does not say where"), "{error}");
 }
 
 #[test]
@@ -403,6 +425,8 @@ fn mistakes_change_nothing() {
         device: "toy-hub".into(),
         sensor: "coolant".into(),
     });
+    let mut direction = light("rainbow", &[], &[]);
+    direction.direction = Some(Direction::Up);
     #[cfg_attr(windows, expect(unused_mut, reason = "more cases follow on Linux"))]
     let mut cases = vec![
         (lights(light("nope", &[], &[])), "unknown name"),
@@ -412,6 +436,7 @@ fn mistakes_change_nothing() {
             "no such zone",
         ),
         (lights(sensor), "takes no sensor"),
+        (lights(direction), "takes no direction"),
         (no_screen, "no screen"),
         (picture("relative.png"), "absolute"),
         (

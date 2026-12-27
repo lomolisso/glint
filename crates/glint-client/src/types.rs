@@ -6,6 +6,9 @@ use serde::{Deserialize, Serialize};
 pub struct Zone {
     pub name: String,
     pub leds: u32,
+    /// Column and row of each LED, from the top left.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub places: Option<Vec<(u8, u8)>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -84,6 +87,15 @@ pub struct SensorRef {
     pub sensor: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Direction {
+    Right,
+    Left,
+    Down,
+    Up,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Light {
@@ -96,6 +108,8 @@ pub struct Light {
     pub brightness: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sensor: Option<SensorRef>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub direction: Option<Direction>,
     #[serde(default)]
     pub stops: Vec<Stop>,
     pub order: Vec<Segment>,

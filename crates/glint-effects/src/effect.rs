@@ -205,6 +205,7 @@ pub struct Effect {
     end: Rgb,
     /// Sorted, never empty for the effects that use them.
     stops: Vec<Stop>,
+    places: Vec<f64>,
     random: Random,
     /// When the current stack of `rotarystack` began.
     stack_start: Duration,
@@ -272,10 +273,16 @@ impl Effect {
             start,
             end,
             stops,
+            places: Vec::new(),
             random: Random(seed),
             stack_start: Duration::ZERO,
             warp: None,
         })
+    }
+
+    /// Where each LED is along `flow`, from 0 to 1. Without one it follows from the order.
+    pub fn set_places(&mut self, places: Vec<f64>) {
+        self.places = places;
     }
 
     /// Whether the picture changes with time alone.
@@ -319,7 +326,8 @@ impl Effect {
             Kind::Flow => {
                 let turns = seconds / speed % 1.0;
                 fill(leds, |i| {
-                    let at = (turns + 1.0 - place(i)) % 1.0;
+                    let place = self.places.get(i).copied().unwrap_or_else(|| place(i));
+                    let at = (turns + 1.0 - place) % 1.0;
                     scale(self.gradient(at), brightness)
                 });
             }

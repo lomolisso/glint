@@ -207,9 +207,13 @@ impl Lights {
         let zones = devices.iter().map(|(n, s)| (n.clone(), look::zones(s)));
         let zones = zones.collect();
         for lamp in &mut self.lamps {
-            lamp.layout = Layout::new(&lamp.lamp.order, &zones)
-                .inspect_err(|e| tracing::warn!("one light of the look is off: {e}"))
-                .ok();
+            let layout = Layout::new(&lamp.lamp.order, &zones)
+                .and_then(|layout| Ok((lamp.lamp.places(&layout)?, layout)))
+                .inspect_err(|e| tracing::warn!("one light of the look is off: {e}"));
+            lamp.layout = layout.ok().map(|(places, layout)| {
+                lamp.effect.set_places(places);
+                layout
+            });
         }
         for projector in &mut self.projectors {
             let projection = &mut projector.projection;

@@ -240,6 +240,15 @@ fn flow_moves_the_gradient_towards_the_last_led() {
     assert_eq!(render(&config, 4000, None, 4), [RED, half, BLUE, half]);
 }
 
+#[test]
+fn flow_follows_the_places_of_the_leds() {
+    let mut effect = Effect::new(&config("flow"), 0).unwrap();
+    effect.set_places(vec![0.5, 0.0, 0.5, 0.0]);
+    let mut leds = [Rgb::BLACK; 4];
+    effect.render(Duration::ZERO, None, &mut leds);
+    assert_eq!(leds, [BLUE, RED, BLUE, RED]);
+}
+
 /// The lighting guide names every effect in a group, and once more with its defaults.
 #[test]
 fn the_guide_shows_every_effect_and_its_defaults() {
