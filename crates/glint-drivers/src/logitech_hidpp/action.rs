@@ -64,7 +64,8 @@ pub fn text(slot: Slot) -> Option<String> {
             let mouse = MOUSE.iter().find(|(m, _)| *m == mask);
             mouse.map(|(_, name)| named(name))
         }
-        [0x80, 0x02, modifiers, key] if key >= 4 => {
+        // Modifiers have their own byte, also alone.
+        [0x80, 0x02, modifiers, key @ (0 | 4..=0xdf)] if modifiers != 0 || key != 0 => {
             Some(format!("key {}", keys::combination_name(modifiers, key)))
         }
         [0x80, 0x03, high, low] => {

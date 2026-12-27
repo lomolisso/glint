@@ -355,6 +355,19 @@ fn stored_profiles_are_explained() {
     insta::assert_snapshot!(text);
 }
 
+/// As G HUB saves them.
+#[test]
+fn modifiers_can_be_alone() {
+    for (text, slot) in [
+        ("key ctrl", [0x80, 0x02, 0x01, 0]),
+        ("key right-ctrl", [0x80, 0x02, 0x10, 0]),
+    ] {
+        assert_eq!(action::parse(text), Ok(Action::Slot(slot)));
+        assert_eq!(action::text(slot).as_deref(), Some(text));
+    }
+    assert_eq!(action::text([0x80, 0x02, 0, 0]), None);
+}
+
 #[test]
 fn a_macro_has_the_bytes_of_g_hub() {
     assert_eq!(action::parse(MACRO_TEXT), Ok(Action::Macro(bytes(MACRO))));
@@ -593,7 +606,7 @@ proptest! {
     }
 
     #[test]
-    fn every_key_and_media_function_can_be_entered_again(modifiers: u8, key in 4_u8.., usage: u16) {
+    fn every_key_and_media_function_can_be_entered_again(modifiers: u8, key in 4_u8..0xe0, usage: u16) {
         for slot in [[0x80, 2, modifiers, key], [0x80, 3, usage.to_be_bytes()[0], usage.to_be_bytes()[1]]] {
             let text = action::text(slot).unwrap();
             prop_assert_eq!(action::parse(&text), Ok(Action::Slot(slot)), "{}", text);

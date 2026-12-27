@@ -110,14 +110,16 @@ pub fn modifier_bit(usage: u8) -> u8 {
     }
 }
 
-/// Such as `ctrl+shift+a`.
+/// Such as `ctrl+shift+a`. Without a usage only the modifiers.
 pub fn combination_name(modifiers: u8, usage: u8) -> String {
     let held = (0xe0..=0xe7).filter(|m| modifiers & modifier_bit(*m) != 0);
-    let names: Vec<_> = held.chain([usage]).map(key_name).collect();
+    let last = (usage != 0).then_some(usage);
+    let names: Vec<_> = held.chain(last).map(key_name).collect();
     names.join("+")
 }
 
-/// Modifier byte and usage of something like `ctrl+shift+a`.
+/// Modifier byte and usage of something like `ctrl+shift+a`. Modifiers alone have usage 0, because
+/// a report has no other place for them.
 pub fn combination(text: &str) -> Option<(u8, u8)> {
     let (held, last) = match text.rsplit_once('+') {
         Some((held, last)) => (Some(held), last),
@@ -130,7 +132,11 @@ pub fn combination(text: &str) -> Option<(u8, u8)> {
             bit => modifiers |= bit,
         }
     }
-    Some((modifiers, key(last)?))
+    let last = key(last)?;
+    match modifier_bit(last) {
+        0 => Some((modifiers, last)),
+        bit => Some((modifiers | bit, 0)),
+    }
 }
 
 /// The name of a media function, or its number as `0x..`.
@@ -168,6 +174,10 @@ mod tests {
         assert_eq!(combination("super+d"), Some((0x08, 0x07)));
         assert_eq!(combination("right-super+0"), Some((0x80, 0x27)));
         assert_eq!(combination_name(0b11, 0x68), "ctrl+shift+f13");
+        assert_eq!(combination("ctrl"), Some((0x01, 0)));
+        assert_eq!(combination("ctrl+shift"), Some((0x03, 0)));
+        assert_eq!(combination_name(0x01, 0), "ctrl");
+        assert_eq!(combination_name(0x03, 0), "ctrl+shift");
         for wrong in ["", "+", "ctrl+", "a+b", "nope", "0x", "0x100", "0x00"] {
             assert_eq!(combination(wrong), None, "{wrong}");
         }

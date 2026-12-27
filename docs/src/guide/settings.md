@@ -67,7 +67,7 @@ There are five profiles. Buttons are `left`, `right`, `middle`, `back`, `forward
 | Action | Example |
 |---|---|
 | Mouse button | `mouse-left`, `mouse-right`, `mouse-middle`, `mouse-back`, `mouse-forward` |
-| Key, with modifiers | `key a`, `key ctrl+shift+esc`, `key super+d`, `key f13` |
+| Key, with modifiers | `key a`, `key shift`, `key ctrl+shift+esc`, `key super+d`, `key f13` |
 | Media function | `media volume-up`, `media play-pause`, `media mute` |
 | Function of the mouse | `scroll-left`, `scroll-right`, `dpi-up`, `dpi-down`, `dpi-shift`, `next-profile`, `g-shift` |
 | Macro | `macro +shift +h -h -shift 50ms +i -i` |
