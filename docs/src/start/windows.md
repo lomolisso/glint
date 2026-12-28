@@ -48,7 +48,7 @@ It asks for administrator rights, then:
   hash. `-NoPawnIO` leaves it out, along with memory lights and the processor temperature,
 - creates the group `glint` and adds you to it,
 - gives `C:\ProgramData\glint` to SYSTEM and administrators, readable by users,
-- registers the service `glintd`, which starts at boot and again after a failure.
+- registers the service `glintd`, which starts at boot and again after a failure or a hang.
 
 An existing configuration stays. `-Config <file>` copies one in. To update, build and run the
 installer again. `-Uninstall` takes away the service and the programs, but keeps your
@@ -64,7 +64,7 @@ configuration, the group and PawnIO.
 | `/run/glint/glint.sock` | `C:\ProgramData\glint\run\glint.sock` |
 | `journalctl -u glintd` | `C:\ProgramData\glint\glintd.log` |
 | `sudo glint ...` | `glint ...` in a terminal opened with **Run as administrator** |
-| `sudo systemctl restart glintd` | `sc.exe stop glintd`, then `sc.exe start glintd`, as administrator |
+| `sudo systemctl restart glintd` | `Restart-Service glintd` in PowerShell, as administrator |
 
 Only administrators may change the configuration and the local data files, as only root may on
 Linux. The daemon refuses a file that someone else owns or may change.
@@ -72,9 +72,11 @@ Linux. The daemon refuses a file that someone else owns or may change.
 ## Differences
 
 - Windows runs nothing after a service ends, so the daemon releases what a crashed run left behind
-  when it starts again, instead of `glint release` right after the crash.
+  when it starts again, instead of `glint release` right after the crash. After five failures in five
+  minutes it does not start again. `glint release` then gives the devices back.
 - The service gives the devices back before the computer sleeps, and takes them again after, as
   the unit `glint-sleep.service` does on Linux.
-- `glintd` started in a terminal, outside the service, runs until Ctrl+C.
+- `glintd` started in a terminal, outside the service, runs until Ctrl+C or until you close the
+  window.
 - A configuration from Linux works unchanged, unless it uses a hwmon sensor other than
   `coretemp` `Package id 0`.

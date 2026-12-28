@@ -140,6 +140,14 @@ function Set-Rights([string]$Path, [string[]]$Grants) {
 # Only SYSTEM and administrators may change anything below C:\ProgramData\glint, as below
 # /etc/glint on Linux: the daemon refuses a configuration that others can change. Users may read.
 # The daemon opens the socket itself to all users, and turns away who is not in the group.
+# Every user may create folders in C:\ProgramData, so one that is there already could hold traps.
+if (Test-Path $Data) {
+    $owner = (Get-Acl $Data).GetOwner([Security.Principal.SecurityIdentifier]).Value
+    $link = (Get-Item -Force $Data).Attributes -band [IO.FileAttributes]::ReparsePoint
+    if ($link -or $owner -notin 'S-1-5-18', 'S-1-5-32-544') {
+        throw "$Data belongs to neither SYSTEM nor the administrators. Look into it, then delete it."
+    }
+}
 Say "Folders in $Data"
 foreach ($dir in $Data, "$Data\devices", "$Data\state", "$Data\run") {
     New-Item -ItemType Directory -Force $dir | Out-Null
@@ -165,10 +173,14 @@ if (-not $existing) {
     New-Service -Name $Service -BinaryPathName $binary -DisplayName 'glint' -StartupType Automatic `
         -Description 'Lights, fans, pumps and screens, without the software of each vendor' | Out-Null
 } else {
-    & sc.exe config $Service binPath= $binary start= auto | Out-Null
+    & sc.exe config $Service start= auto | Out-Null
+    # Not with sc.exe, which loses the quotes.
+    Set-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Services\$Service" -Name ImagePath -Value $binary
 }
-# Restarts after a failure, as Restart=on-failure does with systemd.
-& sc.exe failure $Service reset= 86400 actions= restart/5000/restart/5000/restart/30000 | Out-Null
+# As with systemd: restarts after a failure, also one that the service reports itself. After five
+# failures in five minutes it stays down.
+& sc.exe failure $Service reset= 300 actions= "$('restart/2000/' * 5)/0" | Out-Null
+& sc.exe failureflag $Service 1 | Out-Null
 
 if (Test-Path (Join-Path $Data 'config.toml')) {
     Say "Starting $Service"

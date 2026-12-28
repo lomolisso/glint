@@ -7,8 +7,10 @@ use std::fs::{self, File};
 use std::io;
 use std::os::windows::io::AsRawSocket;
 use std::path::{Component, Path, PathBuf, Prefix};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex, OnceLock};
+use std::thread;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
@@ -21,11 +23,14 @@ use windows_service::service::{
     PowerEventParam, ServiceControl, ServiceControlAccept, ServiceExitCode, ServiceState,
     ServiceStatus, ServiceType,
 };
-use windows_service::service_control_handler::{self, ServiceControlHandlerResult};
+use windows_service::service_control_handler::{
+    self, ServiceControlHandlerResult, ServiceStatusHandle,
+};
 use windows_service::{define_windows_service, service_dispatcher};
 use windows_sys::Win32::System::Console::{
     CTRL_BREAK_EVENT, CTRL_C_EVENT, CTRL_CLOSE_EVENT, SetConsoleCtrlHandler,
 };
+use windows_sys::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
 
 use super::Paths;
 use crate::daemon::Daemon;
@@ -205,13 +210,20 @@ pub fn release() -> Result<()> {
     crate::release::release(&System::real()?)
 }
 
-/// Where Ctrl+C goes.
+/// Where Ctrl+C goes, once the daemon runs.
 static CONSOLE: OnceLock<Sender<Event>> = OnceLock::new();
+/// Someone asked for the end, with Ctrl+C or through the service manager.
+static ASKED: AtomicBool = AtomicBool::new(false);
 
 unsafe extern "system" fn on_console(event: u32) -> i32 {
     if matches!(event, CTRL_C_EVENT | CTRL_BREAK_EVENT | CTRL_CLOSE_EVENT) {
+        ASKED.store(true, Ordering::SeqCst);
         if let Some(events) = CONSOLE.get() {
             let _ = events.send(Event::Stop);
+        }
+        if event == CTRL_CLOSE_EVENT {
+            // Windows ends the process when this returns, and after five seconds anyway.
+            thread::sleep(Duration::from_secs(10));
         }
         // Handled: the process waits for the release.
         return 1;
@@ -220,14 +232,18 @@ unsafe extern "system" fn on_console(event: u32) -> i32 {
 }
 
 fn console() -> Result<()> {
-    let daemon = start()?;
-    let _ = CONSOLE.set(daemon.events());
+    // Before any device is touched, so that nothing ends the process without a release.
     // SAFETY: a function that lives as long as the process.
     if unsafe { SetConsoleCtrlHandler(Some(on_console), 1) } == 0 {
         tracing::warn!(
             "Ctrl+C does not release the devices: {}",
             io::Error::last_os_error()
         );
+    }
+    let daemon = start()?;
+    let events = CONSOLE.get_or_init(|| daemon.events());
+    if ASKED.load(Ordering::SeqCst) {
+        let _ = events.send(Event::Stop);
     }
     tracing::info!("running, Ctrl+C releases all devices and ends");
     daemon.supervise(|| {})
@@ -247,8 +263,30 @@ define_windows_service!(ffi_service_main, service_main);
 fn service_main(_: Vec<OsString>) {
     start_log(false);
     if let Err(error) = service() {
-        tracing::error!("{error:#}");
+        tracing::error!("service: {error}");
     }
+}
+
+/// Does what systemd does with `WatchdogSec`: calls `end` if nobody called the result for
+/// `periods`. They are counted, because a clock also goes on while the computer sleeps.
+fn watchdog(period: Duration, periods: u32, end: impl FnOnce() + Send + 'static) -> impl Fn() {
+    let missed = Arc::new(AtomicU32::new(0));
+    let count = missed.clone();
+    thread::spawn(move || {
+        while count.fetch_add(1, Ordering::SeqCst) < periods {
+            thread::sleep(period);
+        }
+        end();
+    });
+    move || missed.store(0, Ordering::SeqCst)
+}
+
+/// The service manager starts the service again, which releases the devices first.
+fn hangs() {
+    tracing::error!("a thread hangs, ending the daemon");
+    // At once. `abort` waits for the error report of Windows, which can take half a minute.
+    // SAFETY: only ends this process.
+    unsafe { TerminateProcess(GetCurrentProcess(), 1) };
 }
 
 /// Changes hands like `glint suspend` and `glint resume` do before and after a sleep on Linux.
@@ -283,12 +321,18 @@ fn status(state: ServiceState, code: u32) -> ServiceStatus {
     }
 }
 
-fn service() -> Result<()> {
+fn service() -> windows_service::Result<()> {
     let events: Arc<Mutex<Option<Sender<Event>>>> = Arc::default();
     let shared: Arc<OnceLock<Arc<Shared>>> = Arc::default();
-    let (to_stop, to_change) = (events.clone(), shared.clone());
+    let reports: Arc<OnceLock<ServiceStatusHandle>> = Arc::default();
+    let (to_stop, to_change, to_report) = (events.clone(), shared.clone(), reports.clone());
     let handler = move |control| match control {
         ServiceControl::Stop | ServiceControl::Shutdown => {
+            ASKED.store(true, Ordering::SeqCst);
+            // The release can take seconds.
+            if let Some(handle) = to_report.get() {
+                let _ = handle.set_service_status(status(ServiceState::StopPending, 0));
+            }
             if let Some(events) = &*crate::lock(&to_stop) {
                 let _ = events.send(Event::Stop);
             }
@@ -303,24 +347,41 @@ fn service() -> Result<()> {
         ServiceControl::Interrogate => ServiceControlHandlerResult::NoError,
         _ => ServiceControlHandlerResult::NotImplemented,
     };
-    let handle = service_control_handler::register(SERVICE, handler).context("service")?;
+    let handle = service_control_handler::register(SERVICE, handler)?;
+    let _ = reports.set(handle);
     let _ = handle.set_service_status(status(ServiceState::StartPending, 0));
     let result = start().and_then(|daemon| {
         *crate::lock(&events) = Some(daemon.events());
         let _ = shared.set(daemon.shared.clone());
         let _ = handle.set_service_status(status(ServiceState::Running, 0));
         tracing::info!("running");
-        daemon.supervise(|| {})
+        daemon.supervise(watchdog(Duration::from_secs(1), 15, hangs))
     });
-    // Any failure: the service manager restarts the service, as systemd does.
-    let code = u32::from(result.is_err());
-    let _ = handle.set_service_status(status(ServiceState::Stopped, code));
-    result
+    // Before the report, because the process can end right after it.
+    if let Err(error) = &result {
+        tracing::error!("{error:#}");
+    }
+    // After a failure the service manager restarts the service, but not one that was stopped.
+    let code = u32::from(result.is_err() && !ASKED.load(Ordering::SeqCst));
+    handle.set_service_status(status(ServiceState::Stopped, code))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_watchdog_ends_only_a_silent_daemon() {
+        let (ended, end) = std::sync::mpsc::channel();
+        let alive = watchdog(Duration::from_millis(100), 5, move || {
+            let _ = ended.send(());
+        });
+        for _ in 0..20 {
+            alive();
+            assert!(end.recv_timeout(Duration::from_millis(50)).is_err());
+        }
+        assert!(end.recv_timeout(Duration::from_secs(5)).is_ok());
+    }
 
     #[test]
     fn pictures_come_from_drives_only() {

@@ -19,17 +19,18 @@ use windows_sys::Win32::Security::Authorization::{
 use windows_sys::Win32::Security::{
     ACCESS_ALLOWED_ACE, ACE_HEADER, ACL, DACL_SECURITY_INFORMATION, DuplicateTokenEx, GetAce,
     GetTokenInformation, IsWellKnownSid, LookupAccountNameW, OWNER_SECURITY_INFORMATION,
-    PROTECTED_DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID, SID_NAME_USE,
-    SecurityImpersonation, SetFileSecurityW, TOKEN_DUPLICATE, TOKEN_GROUPS, TOKEN_IMPERSONATE,
-    TOKEN_QUERY, TOKEN_USER, TokenGroups, TokenImpersonation, TokenUser,
+    PROTECTED_DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID, SECURITY_ATTRIBUTES,
+    SID_NAME_USE, SecurityImpersonation, SetFileSecurityW, TOKEN_DUPLICATE, TOKEN_GROUPS,
+    TOKEN_IMPERSONATE, TOKEN_QUERY, TOKEN_USER, TokenGroups, TokenImpersonation, TokenUser,
     WinBuiltinAdministratorsSid, WinLocalSystemSid,
 };
 use windows_sys::Win32::System::Threading::{
-    GetCurrentProcess, OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION,
-    SetThreadToken,
+    CreateMutexW, GetCurrentProcess, OpenProcess, OpenProcessToken,
+    PROCESS_QUERY_LIMITED_INFORMATION, SetThreadToken,
 };
 
-use super::{from_wide, last_error, wide};
+use super::{from_wide, last_error, last_transport_error, wide};
+use crate::error::TransportError;
 
 /// SE_GROUP_ENABLED.
 const SE_GROUP_ENABLED: u32 = 4;
@@ -52,6 +53,8 @@ const TRUSTED_INSTALLER: &str = "S-1-5-80-956008885-3418522649-1831038044-185329
 /// For the socket: SYSTEM and administrators may do anything, signed-in users may read and write,
 /// which AF_UNIX needs for a connection. Nobody else may delete it or change its rights.
 const SOCKET_RIGHTS: &str = "D:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FRFW;;;AU)";
+/// For a mutex that hardware tools share: they all run as SYSTEM or as an administrator.
+const MUTEX_RIGHTS: &str = "D:(A;;GA;;;SY)(A;;GA;;;BA)";
 
 /// Members of this local group may use the API, as the group `glint` on Linux.
 pub const GROUP: &str = "glint";
@@ -295,32 +298,64 @@ fn admin_token(token: HANDLE) -> bool {
 /// permissions of the socket do on Linux. Its folder stays closed, so nobody else can put files
 /// there.
 pub fn open_socket(path: &Path) -> std::io::Result<()> {
-    let mut descriptor: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
-    let rights = wide(SOCKET_RIGHTS);
-    // SAFETY: a string with a final 0; the descriptor is freed below.
-    let ok = unsafe {
-        ConvertStringSecurityDescriptorToSecurityDescriptorW(
-            rights.as_ptr(),
-            SDDL_REVISION_1,
-            &mut descriptor,
-            std::ptr::null_mut(),
-        )
-    };
-    if ok == 0 {
-        return Err(std::io::Error::last_os_error());
-    }
+    let descriptor = Descriptor::new(SOCKET_RIGHTS)?;
     let path = wide(path);
     let what = DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION;
     // SAFETY: both point to valid data.
-    let ok = unsafe { SetFileSecurityW(path.as_ptr(), what, descriptor) };
-    let result = if ok == 0 {
+    let ok = unsafe { SetFileSecurityW(path.as_ptr(), what, descriptor.0) };
+    if ok == 0 {
         Err(std::io::Error::last_os_error())
     } else {
         Ok(())
+    }
+}
+
+/// Creates a mutex that every administrator may use too, or opens it if another program was first.
+pub fn shared_mutex(name: &str) -> Result<OwnedHandle, TransportError> {
+    let descriptor = Descriptor::new(MUTEX_RIGHTS).map_err(|_| last_transport_error())?;
+    let rights = SECURITY_ATTRIBUTES {
+        nLength: size_of::<SECURITY_ATTRIBUTES>() as u32,
+        lpSecurityDescriptor: descriptor.0,
+        bInheritHandle: 0,
     };
-    // SAFETY: allocated by the conversion above.
-    unsafe { LocalFree(descriptor) };
-    result
+    let name = wide(name);
+    // SAFETY: the name ends with 0, and the descriptor lives until the end of the function.
+    let mutex = unsafe { CreateMutexW(&rights, 0, name.as_ptr()) };
+    if mutex.is_null() {
+        return Err(last_transport_error());
+    }
+    // SAFETY: a new handle that nothing else owns.
+    Ok(unsafe { OwnedHandle::from_raw_handle(mutex) })
+}
+
+/// Rights written as text (SDDL).
+struct Descriptor(PSECURITY_DESCRIPTOR);
+
+impl Descriptor {
+    fn new(rights: &str) -> std::io::Result<Self> {
+        let mut descriptor: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
+        let rights = wide(rights);
+        // SAFETY: a string with a final 0; the descriptor is freed by `drop`.
+        let ok = unsafe {
+            ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                rights.as_ptr(),
+                SDDL_REVISION_1,
+                &mut descriptor,
+                std::ptr::null_mut(),
+            )
+        };
+        if ok == 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        Ok(Self(descriptor))
+    }
+}
+
+impl Drop for Descriptor {
+    fn drop(&mut self) {
+        // SAFETY: allocated by the conversion in `new`.
+        unsafe { LocalFree(self.0) };
+    }
 }
 
 /// The user behind a connection.
@@ -408,6 +443,11 @@ mod tests {
         );
         assert!(peer.allowed);
         assert_eq!(peer.run_as(|| 7), Ok(7));
+    }
+
+    #[test]
+    fn a_mutex_can_be_shared() {
+        shared_mutex(r"Local\glint-test").unwrap();
     }
 
     #[test]

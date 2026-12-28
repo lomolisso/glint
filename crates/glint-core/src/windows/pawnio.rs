@@ -10,15 +10,15 @@
 //! is installed on its own (`winget install namazso.PawnIO`).
 
 use std::ffi::{CStr, c_void};
-use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+use std::os::windows::io::{AsRawHandle, OwnedHandle};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use windows_sys::Win32::Foundation::{ERROR_NOT_SUPPORTED, WAIT_ABANDONED, WAIT_OBJECT_0};
-use windows_sys::Win32::System::Threading::{CreateMutexW, ReleaseMutex, WaitForSingleObject};
+use windows_sys::Win32::System::Threading::{ReleaseMutex, WaitForSingleObject};
 
-use super::{Library, last_transport_error, wide};
+use super::{Library, security};
 use crate::error::TransportError;
 use crate::transport::{I2cAddress, I2cBus, I2cIo};
 
@@ -72,8 +72,8 @@ fn library_path() -> PathBuf {
 }
 
 fn api() -> Result<&'static Api, String> {
-    static API: OnceLock<Option<Api>> = OnceLock::new();
-    let api = API.get_or_init(|| {
+    static API: OnceLock<Api> = OnceLock::new();
+    let load = || {
         let library = Library::at(&library_path())?;
         let get = |name: &CStr| library.symbol(name);
         // SAFETY (each transmute): PawnIOLib.h declares these functions with these signatures.
@@ -86,9 +86,12 @@ fn api() -> Result<&'static Api, String> {
             close: unsafe { std::mem::transmute::<*const c_void, Close>(get(c"pawnio_close")?) },
             _library: library,
         })
-    });
-    api.as_ref()
-        .ok_or_else(|| "PawnIO is not installed: winget install namazso.PawnIO".into())
+    };
+    let api = match API.get() {
+        Some(api) => Some(api),
+        None => load().map(|api| API.get_or_init(|| api)),
+    };
+    api.ok_or_else(|| "PawnIO is not installed: winget install namazso.PawnIO".into())
 }
 
 /// Where the installer puts the modules: `pawnio\` next to the program.
@@ -199,14 +202,7 @@ pub fn open_smbus(node: &Path, address: I2cAddress) -> Result<Box<dyn I2cIo>, Tr
         tracing::warn!("memory bus: {e}");
         TransportError::Gone
     })?;
-    let name = wide(SMBUS_MUTEX);
-    // SAFETY: the name ends with 0. Opens the mutex, or creates it if no program has.
-    let mutex = unsafe { CreateMutexW(std::ptr::null(), 0, name.as_ptr()) };
-    if mutex.is_null() {
-        return Err(last_transport_error());
-    }
-    // SAFETY: a new handle that nothing else owns.
-    let mutex = unsafe { OwnedHandle::from_raw_handle(mutex) };
+    let mutex = security::shared_mutex(SMBUS_MUTEX)?;
     Ok(Box::new(Smbus {
         module,
         mutex,

@@ -84,10 +84,10 @@ unsafe impl Send for Api {}
 // SAFETY: as above. NVAPI may be called from several threads.
 unsafe impl Sync for Api {}
 
-/// NVAPI, loaded and initialized once. `None` without an NVIDIA driver.
+/// NVAPI, loaded and initialized once. `None` without an NVIDIA driver, which can come later.
 fn api() -> Option<&'static Api> {
-    static API: OnceLock<Option<Api>> = OnceLock::new();
-    API.get_or_init(|| {
+    static API: OnceLock<Api> = OnceLock::new();
+    let load = || {
         let library = Library::system("nvapi64.dll")?;
         let query = library.symbol(c"nvapi_QueryInterface")?;
         // SAFETY: the exported query function has this signature.
@@ -101,7 +101,7 @@ fn api() -> Option<&'static Api> {
         let initialize: Initialize = unsafe { std::mem::transmute(get(id::INITIALIZE)?) };
         // SAFETY: takes no arguments.
         if unsafe { initialize() } != 0 {
-            tracing::warn!("NVAPI did not start");
+            tracing::debug!("NVAPI did not start");
             return None;
         }
         Some(Api {
@@ -121,8 +121,11 @@ fn api() -> Option<&'static Api> {
             read: unsafe { std::mem::transmute::<*const c_void, I2cEx>(get(id::I2C_READ_EX)?) },
             _library: library,
         })
-    })
-    .as_ref()
+    };
+    match API.get() {
+        Some(api) => Some(api),
+        None => load().map(|api| API.get_or_init(|| api)),
+    }
 }
 
 /// A card as NVAPI knows it.

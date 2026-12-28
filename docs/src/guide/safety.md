@@ -39,7 +39,8 @@ touched. `glint release` uses it on a new connection.
 
 The systemd unit runs `glint release` after every kind of exit, and ends a daemon whose cooling loop
 or device threads hang for 15 seconds. After five failures in five minutes it is not started again, so
-devices stay in their own control. Without systemd, a killed or hanging daemon is not covered by this.
+devices stay in their own control. The Windows service does the same, but gives the devices back when it
+starts again. Without either of them, a killed or hanging daemon is not covered by this.
 
 The two Corsair hubs also leave software mode by themselves when they hear nothing. On the recorded
 firmware this took about 30 seconds on the Commander Core XT, and less than 60 on the Commander Core.

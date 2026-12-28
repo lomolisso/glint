@@ -43,7 +43,7 @@ mod windows {
 
     /// How to start the daemon.
     pub const START: &str = "`sc.exe start glintd` as administrator";
-    pub const RESTART: &str = "`sc.exe stop glintd` and `sc.exe start glintd` as administrator";
+    pub const RESTART: &str = "`Restart-Service glintd` in PowerShell as administrator";
     /// Who may write the configuration.
     pub const ADMIN: &str = "an administrator";
 
