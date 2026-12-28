@@ -130,7 +130,7 @@ layout = 1
 |---|---|
 | `effect` | Name of the [effect](../guide/lighting.md#effects) |
 | `colors`, `speed`, `brightness` | Settings of the effect. Its defaults if left out |
-| `stops` | Colors of `gradient`, `flow` and the temperature effects, such as `{ at = 40, color = "#cb4d66" }` |
+| `stops` | Colors of `gradient`, `flow` and the temperature effects, such as `{ at = 40, color = "#cb4d66" }`, or the name of an entry in `[gradients]` |
 | `sensor` | For temperature effects, such as `{ device = "corsair-commander-core", sensor = "coolant" }` |
 | `order` | The LEDs, as in [LED order](../guide/lighting.md#led-order) |
 

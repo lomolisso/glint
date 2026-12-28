@@ -413,6 +413,7 @@ dependencies = [
  "glint-daemon",
  "glint-drivers",
  "insta",
+ "serde",
  "serde_json",
  "tempfile",
  "toml",

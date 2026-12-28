@@ -16,8 +16,8 @@ order = [
 ```
 
 `glint look apply file.toml` shows it. The daemon stores the last look, so it returns after a restart.
-LEDs that no light mentions are off. Until you set a first look, hubs show a dim white, because
-their own effects end when glint takes control. Memory, motherboard and graphics card keep what they show.
+LEDs that no light mentions are off. Until you set a first look, most devices show a dim white, because
+their own effects end when glint takes control. Memory and graphics card keep what they show.
 
 ## Zones
 
@@ -131,6 +131,18 @@ stops = [
     { at = 0.5, color = "#ff0000" },
     { at = 0.75, color = "#7d00ff" },
 ]
+order = [{ device = "corsair-commander-core", zone = "pump" }]
+```
+
+If several lights share their colors, define them once and use the name as `stops`:
+
+```toml
+[gradients]
+sunset = [{ at = 0.0, color = "#ff0000" }, { at = 0.5, color = "#0000ff" }]
+
+[[lights]]
+effect = "flow"
+stops = "sunset"
 order = [{ device = "corsair-commander-core", zone = "pump" }]
 ```
 

@@ -1,16 +1,19 @@
 use std::fs;
 use std::path::{Path, absolute};
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use glint_client::types::{Device, Light, Look, Segment};
 use glint_core::Rgb;
+use serde::Deserialize;
+use toml::Spanned;
+use toml::de::{DeTable, DeValue, Deserializer};
 
 /// Reads a look file. Pictures are relative to it.
 pub fn read(file: &Path) -> Result<Look> {
     let text =
         fs::read_to_string(file).with_context(|| format!("cannot read {}", file.display()))?;
-    let mut look: Look =
-        toml::from_str(&text).with_context(|| format!("{} is not a valid look", file.display()))?;
+    let mut look =
+        parse(&text).with_context(|| format!("{} is not a valid look", file.display()))?;
     let dir = file.parent().unwrap_or(Path::new(""));
     for screen in &mut look.screens {
         let Some(picture) = &mut screen.picture else {
@@ -21,6 +24,35 @@ pub fn read(file: &Path) -> Result<Look> {
         *picture = path.into();
     }
     Ok(look)
+}
+
+/// `[gradients]` is known only here. Each light that names one gets its colors.
+fn parse(text: &str) -> Result<Look> {
+    let mut file = DeTable::parse(text)?;
+    let gradients = match file.get_mut().remove("gradients").map(Spanned::into_inner) {
+        None => DeTable::new(),
+        Some(DeValue::Table(gradients)) => gradients,
+        Some(_) => bail!("`gradients` is not a table"),
+    };
+    if let Some(DeValue::Array(lights)) = file.get_mut().get_mut("lights").map(Spanned::get_mut) {
+        let lights = lights.iter_mut().map(Spanned::get_mut);
+        for light in lights {
+            if let DeValue::Table(light) = light
+                && let Some(stops) = light.get_mut("stops")
+                && let DeValue::String(name) = stops.get_ref()
+            {
+                let gradient = gradients.get(name.as_ref());
+                *stops = gradient
+                    .with_context(|| format!("there is no gradient `{name}`"))?
+                    .clone();
+            }
+        }
+    }
+    Look::deserialize(Deserializer::from(file)).map_err(|mut error| {
+        // Shows the line.
+        error.set_input(Some(text));
+        error.into()
+    })
 }
 
 /// `#rrggbb`. The `#` may be missing, since shells take it as the start of a comment.
@@ -99,6 +131,31 @@ mod tests {
         );
         fs::write(&file, FILE.replace("stops", "stop")).unwrap();
         assert!(format!("{:#}", read(&file).unwrap_err()).contains("unknown field `stop`"));
+    }
+
+    #[test]
+    fn a_gradient_is_defined_once() {
+        let text = r##"
+            [gradients]
+            sunset = [{ at = 0, color = "#ff0000" }, { at = 0.5, color = "#0000ff" }]
+            [[lights]]
+            effect = "flow"
+            stops = "sunset"
+            order = []
+            [[lights]]
+            effect = "gradient"
+            stops = "sunset"
+            order = []
+        "##;
+        let look = parse(text).unwrap();
+        for light in &look.lights {
+            let stops: Vec<_> = light.stops.iter().map(|s| (s.at, &*s.color)).collect();
+            assert_eq!(stops, [(0.0, "#ff0000"), (0.5, "#0000ff")]);
+        }
+        let problem = |from, to| format!("{:#}", parse(&text.replace(from, to)).unwrap_err());
+        assert!(problem("sunset =", "dawn =").contains("no gradient `sunset`"));
+        assert!(problem("at = 0.5", "place = 0.5").contains("line 3"));
+        assert!(problem("[gradients]\n", "gradients = 1\n").contains("not a table"));
     }
 
     #[test]
