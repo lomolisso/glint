@@ -477,7 +477,7 @@ pub const CONFIG: &str = r#"
 enabled = true
 roles.fan = "fan"
 cooling.pump.fixed = 60
-cooling.fan.curve = { curve = [[20, 30], [40, 70]], sources = [{ device = { device = "toy-hub", sensor = 0 } }] }
+cooling.fan.curve = { curve = [[20, 30], [40, 70]], sources = [{ device = { device = "toy-hub", sensor = "coolant" } }] }
 [devices.toy-screen]
 enabled = true
 [devices.toy-light]

@@ -17,7 +17,7 @@ enabled = true
 fixed = 80
 
 [devices.corsair-commander-core.cooling."fan 1"]
-curve = { curve = [[25, 30], [35, 60], [40, 100]], sources = [{ device = { device = "corsair-commander-core", sensor = 0 } }] }
+curve = { curve = [[25, 30], [35, 60], [40, 100]], sources = [{ device = { device = "corsair-commander-core", sensor = "coolant" } }] }
 ```
 
 | Key | Meaning |
@@ -62,12 +62,15 @@ A pump with the same curve runs at 50 percent at 25 C, because of its limit.
 
 | Source | Written as |
 |---|---|
-| A sensor of a glint device, such as the coolant | `{ device = { device = "corsair-commander-core", sensor = 0 } }` |
+| A sensor of a glint device, such as the coolant | `{ device = { device = "corsair-commander-core", sensor = "coolant" } }` |
 | A sensor of the kernel (hwmon) | `{ hwmon = { driver = "coretemp", label = "Package id 0", kind = "cpu" } }` |
 | An NVIDIA graphics card | `{ nvidia = { index = 0 } }` |
 
 Kernel sensors go by driver name and label, never by number, since numbers change. `kind` is
 `coolant`, `probe`, `cpu`, `gpu` or `memory`, and decides which readings are plausible.
+
+`glint status` shows the names of the sensors. A number, as in older configurations, works too. A name that
+the device does not have means full speed, and the log says which names it has.
 
 A reading outside its range is an error, not a temperature:
 

@@ -151,13 +151,13 @@ fn describe(device: &str, entry: &Entry) -> String {
 fn sources(machine: &Machine, choices: &[Choice]) -> Vec<Source> {
     let mut sources = Vec::new();
     for ((device, entry), choice) in machine.devices.iter().zip(choices) {
-        // Only the hub of a cooler has a coolant sensor, and it is always the first one.
+        // Only the hub of a cooler has a coolant sensor.
         let params = data::params::<corsair_hub::Params>(&entry.text);
         if choice.enabled && params.is_ok_and(|p| p.cooler_info) {
             sources.push(Source {
                 name: format!("coolant of {device}"),
                 toml: format!(
-                    "{{ device = {{ device = {}, sensor = 0 }} }}",
+                    "{{ device = {{ device = {}, sensor = \"coolant\" }} }}",
                     quote(device)
                 ),
                 curve: COOLANT_CURVE,
@@ -270,7 +270,7 @@ mod tests {
             [devices.corsair-commander-core.roles]
             "fan 1" = "fan"
             [devices.corsair-commander-core.cooling."fan 1"]
-            curve = { curve = [[25, 30], [35, 60], [40, 100]], sources = [{ device = { device = "corsair-commander-core", sensor = 0 } }] }
+            curve = { curve = [[25, 30], [35, 60], [40, 100]], sources = [{ device = { device = "corsair-commander-core", sensor = "coolant" } }] }
             [devices.corsair-commander-core-xt]
             enabled = false
         "#;

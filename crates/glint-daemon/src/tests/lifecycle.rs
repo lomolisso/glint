@@ -73,6 +73,25 @@ fn a_bad_temperature_means_full_speed() {
 }
 
 #[test]
+fn a_sensor_goes_by_name_or_number() {
+    for (sensor, percent) in [
+        ("\"coolant\"", 50),
+        ("0", 50),
+        ("\"colant\"", 100),
+        ("1", 100),
+    ] {
+        let rig = Rig::new(&["toy-hub"]);
+        rig.hardware("toy-hub").celsius = 30;
+        rig.configure(&CONFIG.replace("\"coolant\"", sensor));
+        let mut bench = rig.bench();
+        bench.pass(Duration::from_secs(1));
+        Cooling::new(bench.shared.clone()).step();
+        bench.settle();
+        assert_eq!(rig.hardware("toy-hub").duties[&1], percent, "{sensor}");
+    }
+}
+
+#[test]
 fn a_panic_releases_everything() {
     let rig = Rig::new(&ALL);
     let daemon = start(&rig);

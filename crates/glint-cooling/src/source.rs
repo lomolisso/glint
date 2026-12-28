@@ -7,6 +7,7 @@ use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
 
+use glint_core::device::SensorInfo;
 use glint_core::{Celsius, TempKind};
 use nvml_wrapper::enum_wrappers::device::TemperatureSensor;
 use nvml_wrapper::error::NvmlError;
@@ -18,7 +19,7 @@ use serde::{Deserialize, Serialize};
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
 pub enum SourceId {
     /// A sensor of a glint device.
-    Device { device: String, sensor: u8 },
+    Device { device: String, sensor: SensorKey },
     /// A sensor of the kernel, by driver name and label. A sensor without a label is called after
     /// its file, such as `temp1`. If several sensors match, the hottest counts.
     Hwmon {
@@ -28,6 +29,23 @@ pub enum SourceId {
     },
     /// An NVIDIA graphics card, by index.
     Nvidia { index: u32 },
+}
+
+/// A sensor by its name, as in a look, or by its number.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(untagged, expecting = "a sensor is a name or a number")]
+pub enum SensorKey {
+    Name(String),
+    Number(u8),
+}
+
+impl SensorKey {
+    pub fn means(&self, sensor: &SensorInfo) -> bool {
+        match self {
+            Self::Name(name) => *name == sensor.name,
+            Self::Number(number) => *number == sensor.id,
+        }
+    }
 }
 
 /// Intel processors, as kernel driver and label.

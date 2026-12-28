@@ -103,11 +103,14 @@ impl Cooling {
         for source in sources {
             let reading = match source {
                 SourceId::Device { device, sensor } => {
-                    let status = devices.iter().find(|s| s.device.name == *device);
-                    let mut known = status.into_iter().flat_map(|s| &s.readings);
-                    known
-                        .find(|r| r.info.id == *sensor)
-                        .map(|r| (r.at, r.value.clone()))
+                    let mut running = devices.iter().filter(|s| s.running());
+                    let status = running.find(|s| s.device.name == *device);
+                    status.map(
+                        |s| match s.readings.iter().find(|r| sensor.means(&r.info)) {
+                            Some(r) => (r.at, r.value.clone()),
+                            None => (Instant::now(), Err(no_sensor(s))),
+                        },
+                    )
                 }
                 _ => {
                     let at = Instant::now();
@@ -118,4 +121,10 @@ impl Cooling {
         }
         readings
     }
+}
+
+/// A wrong name in the configuration.
+fn no_sensor(status: &Status) -> String {
+    let known: Vec<_> = status.readings.iter().map(|r| &*r.info.name).collect();
+    format!("no such sensor, there are: {}", known.join(", "))
 }

@@ -20,7 +20,7 @@
 # A curve has points of temperature and percent. The hottest source counts. If one fails, the
 # channel runs at 100. Sensor 0 of a Commander Core is the coolant.
 #[devices.corsair-commander-core.cooling."fan 1"]
-#curve = { curve = [[25, 30], [35, 60], [40, 100]], sources = [{ device = { device = "corsair-commander-core", sensor = 0 } }] }
+#curve = { curve = [[25, 30], [35, 60], [40, 100]], sources = [{ device = { device = "corsair-commander-core", sensor = "coolant" } }] }
 
 # Other sources: a sensor of the kernel, and an NVIDIA card.
 #[devices.corsair-commander-core.cooling."fan 2"]

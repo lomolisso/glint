@@ -13,7 +13,7 @@ enabled = true
 "fan 2" = "pump"
 
 [devices.corsair-commander-core.cooling."fan 1"]
-curve = { curve = [[25, 30], [35, 60], [40, 100]], sources = [{ device = { device = "corsair-commander-core", sensor = 0 } }] }
+curve = { curve = [[25, 30], [35, 60], [40, 100]], sources = [{ device = { device = "corsair-commander-core", sensor = "coolant" } }] }
 
 [devices.corsair-commander-core-xt]
 enabled = true
@@ -22,7 +22,7 @@ enabled = true
 "fan 1" = "fan"
 
 [devices.corsair-commander-core-xt.cooling."fan 1"]
-curve = { curve = [[25, 30], [35, 60], [40, 100]], sources = [{ device = { device = "corsair-commander-core", sensor = 0 } }] }
+curve = { curve = [[25, 30], [35, 60], [40, 100]], sources = [{ device = { device = "corsair-commander-core", sensor = "coolant" } }] }
 
 [devices.gigabyte-aorus-rtx-4090-master-lcd]
 enabled = false
