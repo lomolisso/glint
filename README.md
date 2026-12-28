@@ -10,9 +10,9 @@ glint aims to be one small, safe tool for every brand:
 - A hardware scan, a CLI, and a system-level API for themes and scripts.
 
 **Status: early development.** The daemon, the command line and nine drivers exist. The Corsair
-hubs, cooler screen and memory, the AORUS RTX 4090 MASTER and the Logitech G502 HERO work on real
-hardware. The Glorious GMMK PRO, keyboards with Vial firmware and the MSI board are only tested with a
-simulated device. The [documentation](docs/src/index.md) starts with how to build it, and the
+hubs, cooler screen and memory, the AORUS RTX 4090 MASTER, the Logitech G502 HERO and a keyboard with
+Vial firmware work on real hardware. The Glorious GMMK PRO with its own firmware and the MSI board are
+only tested with a simulated device. The [documentation](docs/src/index.md) starts with how to build it, and the
 [architecture](docs/src/architecture.md) explains how it fits together.
 On Windows, glint reaches the same devices through the HID driver of Windows, NVAPI and
 [PawnIO](https://pawnio.eu), see [Windows](docs/src/start/windows.md).

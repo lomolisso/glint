@@ -117,7 +117,7 @@ keyboard yet.
 
 ## `vialrgb`
 
-References: the source of the Vial firmware, and OpenRGB. Not tried on a real keyboard yet.
+References: the source of the Vial firmware, and OpenRGB. Tried on a Glorious GMMK PRO.
 
 - Reports have 32 bytes. The keyboard sends each one back, with the values filled in if it was a question.
   It answers `ff` to a command that it does not know.
