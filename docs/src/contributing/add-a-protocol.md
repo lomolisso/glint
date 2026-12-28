@@ -36,7 +36,6 @@ Then add the name of the directory to the `drivers!` list in `lib.rs`.
 | Field | Meaning |
 |---|---|
 | `protocol` | The name that data files use |
-| `probe` | `Passive`, `Read` or `Writes` |
 | `release` | `Command`, `Snapshot`, `None`, or `Unneeded` if the device always runs by itself. Cooling needs `Command`, or it does not compile |
 | `cooling` | Whether the driver controls fans or pumps |
 | `risk` | A known risk the user must accept, or `None` |

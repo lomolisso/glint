@@ -138,7 +138,11 @@ impl Memory {
             }
             memory.sectors.insert(number, data);
         }
-        for number in memory.macro_sectors() {
+        loop {
+            let used = memory.macro_sectors();
+            let Some(number) = used.into_iter().find(|n| !memory.sectors.contains_key(n)) else {
+                break;
+            };
             memory.sectors.insert(number, read(number)?);
         }
         Ok(memory)
@@ -187,13 +191,23 @@ impl Memory {
         macros
     }
 
+    /// A macro that glint does not understand can go on in another sector. So whatever looks like
+    /// a jump in it counts too.
     fn macro_sectors(&self) -> BTreeSet<u16> {
-        let macros = self.macros().into_iter();
         let own = self.geometry.profiles + 1..self.geometry.sectors;
-        macros
-            .map(|(_, (sector, _))| sector)
-            .filter(|sector| own.contains(sector))
-            .collect()
+        let macros = self.macros().into_iter().map(|(_, place)| place);
+        let mut macros: Vec<_> = macros.filter(|(sector, _)| own.contains(sector)).collect();
+        let mut used: BTreeSet<_> = macros.iter().map(|(sector, _)| *sector).collect();
+        macros.retain(|place| self.macro_bytes(*place).is_none());
+        while let Some((sector, offset)) = macros.pop() {
+            let steps = self.sector(sector).get(offset..).unwrap_or_default();
+            for next in action::jumps(steps).filter(|next| own.contains(next)) {
+                if used.insert(next) {
+                    macros.push((next, 0));
+                }
+            }
+        }
+        used
     }
 
     fn macro_bytes(&self, (sector, offset): (u16, usize)) -> Option<&[u8]> {

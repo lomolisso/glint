@@ -403,7 +403,8 @@ impl Layer {
                 (Block::Properties, at + 2, head),
                 (Block::Properties, at + 7, rest),
             ];
-            if effect != 0 {
+            let known = effect != 0 && light::is_known(effect);
+            if known && (effect, self.effect) != (old.properties.effect, old.effect) {
                 writes.push(wire::effect(effect, &self.effect));
                 check.push((Block::Effect(effect, place), 0, self.effect.to_vec()));
             }

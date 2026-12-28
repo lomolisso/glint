@@ -9,7 +9,7 @@ use super::Fake;
 use super::suite::{Fixture, Mark};
 use crate::bus::Found;
 use crate::data;
-use crate::device::{Cooling, Device, Driver, Info, Lighting, Open, Probe, ReleaseKind, Rpm, Zone};
+use crate::device::{Cooling, Device, Driver, Info, Lighting, Open, ReleaseKind, Rpm, Zone};
 use crate::error::DeviceError;
 use crate::recording::{Kind, Transfer};
 use crate::transport::HidIo;
@@ -69,7 +69,6 @@ enum Flaw {
 const fn driver(open: Open) -> Driver {
     Driver {
         protocol: "toy",
-        probe: Probe::Writes,
         release: ReleaseKind::Command,
         cooling: true,
         risk: None,

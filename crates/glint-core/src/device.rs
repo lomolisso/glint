@@ -35,16 +35,6 @@ impl ReleaseKind {
     }
 }
 
-/// What finding out whether the device answers costs.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Probe {
-    /// Nothing is sent.
-    Passive,
-    Read,
-    /// Only after an exact ID match, never as a scan.
-    Writes,
-}
-
 /// Builds a device from its transport and the text of its data file. Must not do any I/O.
 pub type Build<T> = fn(Box<T>, &str) -> Result<Box<dyn Device>>;
 
@@ -60,7 +50,6 @@ pub enum Open {
 pub struct Driver {
     /// The name data files use in `protocol`.
     pub protocol: &'static str,
-    pub probe: Probe,
     pub release: ReleaseKind,
     /// Whether the driver can control fans or pumps.
     pub cooling: bool,
@@ -333,7 +322,8 @@ pub trait Panel {
     fn configure(&mut self, settings: &PanelSettings) -> Result<()>;
     fn show_stats(&mut self, stats: &PanelStats) -> Result<()>;
     /// Writes flash, which wears out, and replaces the stored picture of the same kind. So this is
-    /// only for a direct request of the user. Sends nothing yet.
+    /// only for a direct request of the user. Sends nothing yet. `init` and `release` end an upload,
+    /// which leaves the picture incomplete.
     fn start_upload(&mut self, upload: Upload) -> Result<()>;
     /// Sends the next part of the upload. To be called again after the time in [`Progress::Busy`].
     fn upload_step(&mut self) -> Result<Progress>;

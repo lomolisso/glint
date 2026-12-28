@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use glint_core::data;
 use glint_core::device::{Lighting, Zone};
 use glint_core::transport::I2cIo;
-use glint_core::{Device, DeviceError, Driver, Info, Open, Probe, ReleaseKind, Rgb};
+use glint_core::{Device, DeviceError, Driver, Info, Open, ReleaseKind, Rgb};
 
 use wire::Access;
 
@@ -26,7 +26,6 @@ const REFRESH: Duration = Duration::from_secs(10);
 
 pub const DRIVER: Driver = Driver {
     protocol: "corsair-ddr5",
-    probe: Probe::Writes,
     release: ReleaseKind::None,
     cooling: false,
     risk: None,

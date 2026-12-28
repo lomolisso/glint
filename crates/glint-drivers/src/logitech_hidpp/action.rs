@@ -32,6 +32,8 @@ pub const ACCEPTS: &str = "mouse-left, mouse-right, mouse-middle, mouse-back, mo
 const PRESS: u8 = 0x43;
 const RELEASE: u8 = 0x44;
 const DELAY: u8 = 0x40;
+/// Goes on in another sector. Known from libratbag, not seen in a recording.
+const JUMP: u8 = 0x60;
 const END: u8 = 0xff;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -125,6 +127,15 @@ pub fn macro_bytes(memory: &[u8]) -> Option<&[u8]> {
         }
         length += 3;
     }
+}
+
+/// The sectors of everything that can be a jump.
+pub fn jumps(memory: &[u8]) -> impl Iterator<Item = u16> {
+    let steps = memory.windows(3);
+    steps.filter_map(|step| match *step {
+        [JUMP, _, sector] => Some(sector.into()),
+        _ => None,
+    })
 }
 
 /// The text of what [`macro_bytes`] returned.

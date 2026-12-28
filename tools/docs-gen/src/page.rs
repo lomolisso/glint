@@ -2,7 +2,6 @@
 
 use std::fmt::Write;
 
-use glint_core::Probe;
 use glint_core::bus::Match;
 use glint_core::data::{CoolingRule, DeviceType, Entry};
 use glint_core::types::{FAN_FLOOR, PUMP_FLOOR, Role};
@@ -34,12 +33,6 @@ const LEGEND: &str = "
 | `snapshot` | The state read before the first write is written back |
 | `none` | No way back is known. Lights and panels keep their last state until power off |
 | `unneeded` | Nothing. The device always runs by itself, and glint only changes its settings |
-
-| Probe | What it takes to find out whether the device answers |
-|---|---|
-| `passive` | Nothing is sent |
-| `read` | A read, which changes nothing |
-| `writes` | At least one write, sent only after an exact match |
 
 ";
 
@@ -85,7 +78,6 @@ fn device(page: &mut String, e: &Entry) {
     row("Protocol", format!("`{}`", info.protocol));
     row("Verification", format!("`{}`", info.verification.as_str()));
     row("Release", format!("`{}`", e.driver.release.as_str()));
-    row("Probe", format!("`{}`", probe(e.driver.probe)));
 
     if !info.cooling.is_empty() {
         *page += "\n| Channel | Name | Role | Lowest speed |\n|---|---|---|---|\n";
@@ -164,14 +156,6 @@ fn kind(t: DeviceType) -> &'static str {
         DeviceType::Motherboard => "motherboard",
         DeviceType::Keyboard => "keyboard",
         DeviceType::Mouse => "mouse",
-    }
-}
-
-fn probe(p: Probe) -> &'static str {
-    match p {
-        Probe::Passive => "passive",
-        Probe::Read => "read",
-        Probe::Writes => "writes",
     }
 }
 

@@ -13,7 +13,7 @@ use glint_core::data;
 use glint_core::device::{Cooling, Lighting, Reading, Rpm, SensorInfo, Sensors, Zone};
 use glint_core::transport::HidIo;
 use glint_core::{
-    Celsius, Device, DeviceError, Driver, Duty, Info, Open, Probe, ReleaseKind, Rgb, TempKind,
+    Celsius, Device, DeviceError, Driver, Duty, Info, Open, ReleaseKind, Rgb, TempKind,
     TransportError,
 };
 use wire::Endpoint;
@@ -37,7 +37,6 @@ const KEEPALIVE: Duration = Duration::from_secs(5);
 
 pub const DRIVER: Driver = Driver {
     protocol: "corsair-hub",
-    probe: Probe::Writes,
     release: ReleaseKind::Command,
     cooling: true,
     risk: None,

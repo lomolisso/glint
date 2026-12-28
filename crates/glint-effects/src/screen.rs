@@ -1,6 +1,7 @@
 //! Pictures and animations for screens.
 
 use std::io::Cursor;
+use std::panic::catch_unwind;
 use std::path::Path;
 use std::time::Duration;
 use std::{error, fs};
@@ -54,7 +55,13 @@ impl Clip {
         &self.frames
     }
 
+    /// A picture that breaks a decoder is an error like any other.
     fn decode(file: &[u8], width: u16, height: u16) -> Result<Self, Box<dyn error::Error>> {
+        catch_unwind(|| Self::decode_any(file, width, height))
+            .unwrap_or_else(|_| Err("it breaks the decoder".into()))
+    }
+
+    fn decode_any(file: &[u8], width: u16, height: u16) -> Result<Self, Box<dyn error::Error>> {
         let mut limits = Limits::default();
         limits.max_image_width = Some(MAX_SIDE);
         limits.max_image_height = Some(MAX_SIDE);

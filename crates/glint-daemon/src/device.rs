@@ -39,6 +39,7 @@ const RETRY: Duration = Duration::from_millis(200);
 /// Time between attempts to start a device or to find it again.
 const RECONNECT: Duration = Duration::from_secs(3);
 const START_ATTEMPTS: u32 = 3;
+const INCOMPLETE: &str = "the stored picture is incomplete, store it again";
 
 /// A found device with its data file. It keeps its name for the life of the daemon.
 pub struct Member {
@@ -218,6 +219,8 @@ struct Unit {
     lost: bool,
     /// A device on a graphics card failed. It is left alone until the daemon starts again.
     hung: bool,
+    /// The panel stores a picture, or a session ended while it did.
+    incomplete: bool,
     /// Waits for a session that can show it. The inner `None` gives the screen back to its own
     /// picture.
     picture: Option<Option<Picture>>,
@@ -299,6 +302,7 @@ impl Unit {
             start_attempts: 0,
             lost: false,
             hung: false,
+            incomplete: false,
             picture: None,
         }
     }
@@ -392,12 +396,13 @@ impl Unit {
         });
         let channels = session.channels().to_vec();
         let shown = self.shown_channels(&channels);
+        let incomplete = self.incomplete;
         let mut live = Live::new(session, &info, now);
         let number = &mut live.number;
         self.shared.board.update(&self.member.name, |status| {
             let device = &mut status.device;
             device.state = State::Running;
-            device.error = None;
+            device.error = incomplete.then(|| INCOMPLETE.into());
             device.firmware = info.firmware;
             device.zones = info
                 .zones

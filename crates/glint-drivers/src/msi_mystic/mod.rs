@@ -11,14 +11,13 @@ use std::time::{Duration, Instant};
 use glint_core::data;
 use glint_core::device::{Lighting, Zone};
 use glint_core::transport::HidIo;
-use glint_core::{Device, DeviceError, Driver, Info, Open, Probe, ReleaseKind, Rgb};
+use glint_core::{Device, DeviceError, Driver, Info, Open, ReleaseKind, Rgb};
 
 /// Pause between two color reports, as in OpenRGB.
 const COLORS_GAP: Duration = Duration::from_millis(13);
 
 pub const DRIVER: Driver = Driver {
     protocol: "msi-mystic-185",
-    probe: Probe::Read,
     release: ReleaseKind::Snapshot,
     cooling: false,
     risk: Some(

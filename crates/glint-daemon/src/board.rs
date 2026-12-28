@@ -10,7 +10,7 @@ use glint_core::bus::Found;
 use glint_core::data::Detected;
 use glint_core::device::{PanelSpec, SensorInfo};
 use glint_core::types::READING_MAX_AGE;
-use glint_core::{Celsius, CoolingChannel};
+use glint_core::{Celsius, CoolingChannel, ReleaseKind};
 
 use crate::lock;
 use crate::mailbox::Mailbox;
@@ -44,6 +44,7 @@ pub struct PanelInfo {
 pub struct Status {
     /// As the API reports it.
     pub device: types::Device,
+    pub release: Option<ReleaseKind>,
     /// Grows with every start of the device, so others notice that it begins anew.
     pub session: u64,
     pub channels: Vec<CoolingChannel>,
@@ -84,6 +85,7 @@ impl Status {
                 screen: None,
                 storing: None,
             },
+            release: entry.map(|e| e.driver.release),
             session: 0,
             channels: Vec::new(),
             readings: Vec::new(),

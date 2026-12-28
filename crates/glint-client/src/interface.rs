@@ -8,8 +8,8 @@ use serde_json::{Map, Value, json};
 
 use crate::INTERFACE;
 use crate::types::{
-    Channel, Device, Gauge, Light, Look, NewValue, Orbit, Overlay, Panel, Role, Screen, Segment,
-    Sensor, SensorRef, Setting, State, Stop, Zone,
+    Channel, Device, Direction, Gauge, Light, Look, NewValue, Orbit, Overlay, Panel, Role, Screen,
+    Segment, Sensor, SensorRef, Setting, State, Stop, Zone,
 };
 
 #[derive(Debug, Clone, PartialEq)]
@@ -209,6 +209,21 @@ impl Interface {
         };
         assert_eq!(names_of::<T>(unknown), names, "{name}");
     }
+
+    /// The same for a field that is a choice.
+    fn compare_choice<T: DeserializeOwned + std::fmt::Debug>(&self, name: &str, field: &str) {
+        let Type::Struct(fields) = &self.types[name] else {
+            panic!("{name} is not a struct");
+        };
+        let mut choice = &fields[field];
+        while let Type::Optional(inner) = choice {
+            choice = inner;
+        }
+        let Type::Choice(names) = choice else {
+            panic!("{name}.{field} is not a choice");
+        };
+        assert_eq!(names_of::<T>(json!("?")), names.iter().cloned().collect());
+    }
 }
 
 /// Every name in backquotes after the first, which is the unknown one.
@@ -252,16 +267,8 @@ fn types_agree_with_the_interface() {
     interface.compare_names::<Look>("Look");
     interface.compare_names::<NewValue>("NewValue");
 
-    let Type::Struct(channel) = &interface.types["Channel"] else {
-        panic!("Channel is not a struct");
-    };
-    let Type::Choice(roles) = &channel["role"] else {
-        panic!("a role is not a choice");
-    };
-    assert_eq!(
-        names_of::<Role>(json!("?")),
-        roles.iter().cloned().collect()
-    );
+    interface.compare_choice::<Role>("Channel", "role");
+    interface.compare_choice::<Direction>("Light", "direction");
 }
 
 #[test]

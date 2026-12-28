@@ -285,6 +285,21 @@ fn lights_are_sent_as_by_g_hub_and_only_when_they_change() {
 }
 
 #[test]
+fn a_light_is_sent_again_after_a_lost_answer() {
+    let (fake, mut device) = started();
+    let (red, cyan) = (Rgb::new(255, 0, 0), Rgb::new(0, 255, 255));
+    let lights = device.lighting().unwrap();
+    lights.set_leds(&[red, red]).unwrap();
+    // The mouse can show the new color although nobody heard of it.
+    fake.clone().fail_at(fake.calls() + 1);
+    assert!(lights.set_leds(&[cyan, red]).is_err());
+    let before = sent(&fake).len();
+    lights.set_leds(&[red, red]).unwrap();
+    let again = [(0x8070, 3, vec![0, 1, 255, 0, 0, 2])];
+    assert_eq!(sent(&fake)[before..], again);
+}
+
+#[test]
 fn an_unplugged_mouse_is_noticed_without_new_colors() {
     let (fake, mut device) = started();
     let lights = device.lighting().unwrap();
@@ -437,6 +452,23 @@ fn a_disabled_profile_changes_the_directory_last() {
     // The macros that were there before still work.
     assert_eq!(shown["profile-2.g-shift.wheel-left"], MACRO_TEXT);
     assert_eq!(shown["profile-1.g-shift.left"], "macro");
+}
+
+#[test]
+fn the_rest_of_an_unknown_macro_is_not_overwritten() {
+    let mut model = Model::new();
+    // A mouse button, then a jump to sector 7 and from there to 8.
+    let start = model.sectors.get_mut(&6).unwrap();
+    start[..6].copy_from_slice(&bytes("410001 600007"));
+    let mut rest = vec![0xff; 256];
+    rest[..6].copy_from_slice(&bytes("420001 600008"));
+    model.sectors.insert(7, rest);
+    let fake = modeled(model);
+    let mut device = open(Box::new(fake.clone()), FILE).unwrap();
+    device.init().unwrap();
+    assert!(shown(&mut *device)["profile-1.g-shift.left"].starts_with("raw"));
+    change(&mut *device, &[("profile-1.button.back", MACRO_TEXT)]).unwrap();
+    assert_eq!(written(&fake)[0], 9);
 }
 
 #[test]

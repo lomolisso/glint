@@ -15,7 +15,7 @@ use glint_core::data;
 use glint_core::device::{Lighting, Zone};
 use glint_core::transport::HidIo;
 use glint_core::{
-    Device, DeviceError, Driver, Info, Open, Probe, ReleaseKind, Rgb, TransportError,
+    Device, DeviceError, Driver, Info, Open, ReleaseKind, Rgb, TransportError,
 };
 
 use wire::{COLORS, Light, Mode, Reply, Report};
@@ -29,7 +29,6 @@ const MOST_LIGHTS: u16 = 255;
 
 pub const DRIVER: Driver = Driver {
     protocol: "vialrgb",
-    probe: Probe::Read,
     release: ReleaseKind::Snapshot,
     cooling: false,
     risk: None,

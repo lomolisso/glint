@@ -395,9 +395,14 @@ fn what_glint_does_not_know_stays() {
     change(&mut *device, &all).unwrap();
     assert!(written(&fake).is_empty());
 
+    // Command 2 would erase the place of an effect that nobody knows.
+    let new = values(&[("profile-1.layer-1.latency", "16ms")]);
+    change(&mut *device, &new).unwrap();
+    assert!(written(&fake).iter().all(|report| report[0] != 2));
+
     let new = values(&[("profile-1.layer-1.effect", "off")]);
     change(&mut *device, &new).unwrap();
-    assert_eq!(written(&fake)[0], bytes("0707010100010101140210"));
+    assert!(written(&fake).contains(&bytes("0707010100010101140210")));
     let new = values(&[("profile-1.layer-1.key.f2", "raw 0609")]);
     assert!(change(&mut *device, &new).is_err());
 }

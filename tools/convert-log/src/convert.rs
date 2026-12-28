@@ -61,11 +61,14 @@ pub fn parse(text: &str, node: &str) -> Result<Vec<Step>> {
     Ok(steps)
 }
 
-/// Overwrites serial numbers in all transfers.
+/// Overwrites serial numbers everywhere.
 pub fn mask(steps: &mut [Step], serials: &[String]) {
     for step in steps {
-        if let Step::Transfer(_, transfer) = step {
-            serials.iter().for_each(|serial| transfer.mask(serial));
+        for serial in serials {
+            match step {
+                Step::Marker(text) => *text = text.replace(serial, "serial"),
+                Step::Transfer(_, transfer) => transfer.mask(serial),
+            }
         }
     }
 }
@@ -158,6 +161,9 @@ mod tests {
         let mut steps = transfer("a AB12 b CD34");
         mask(&mut steps, &["AB12".into(), "CD34".into()]);
         assert_eq!(steps, transfer("a 0000 b 0000"));
+        let mut marker = [Step::Marker("speed AB12 75".into())];
+        mask(&mut marker, &["AB12".into()]);
+        assert_eq!(marker, [Step::Marker("speed serial 75".into())]);
     }
 
     #[test]

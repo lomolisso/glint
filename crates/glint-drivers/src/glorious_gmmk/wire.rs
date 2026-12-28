@@ -16,7 +16,6 @@ const PENDING: u8 = 1;
 
 pub const PROFILES: u8 = 3;
 pub const LAYERS: u8 = 3;
-pub const PLACES: usize = 9;
 /// Places in the tables of keys and lights. Not every one has a key.
 pub const KEYS: usize = 120;
 pub const COLOR_PAGES: u8 = 3;

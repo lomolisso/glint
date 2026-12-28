@@ -2,7 +2,6 @@
 //!
 //! A thread of its own, so a graphics driver that hangs holds up nothing else.
 
-use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -84,14 +83,9 @@ pub fn store(shared: &Shared, user: User, device: &str, path: &str) -> Result<()
     };
     let file = user.read_picture(Path::new(path));
     let file = file.map_err(|e| format!("{path}: {e}"))?;
-    // A picture that breaks a decoder does not stop the daemon.
-    let encoded = catch_unwind(AssertUnwindSafe(|| {
-        let (width, height) = panel.spec.size;
-        let clip = Clip::from_bytes(&file, width, height).map_err(|e| e.to_string())?;
-        encode(&clip, panel.spec.encode)
-    }));
-    let encoded = encoded.unwrap_or_else(|_| Err("this picture cannot be read".into()));
-    let upload = encoded.map_err(|e| format!("{path}: {e}"))?;
+    let (width, height) = panel.spec.size;
+    let clip = Clip::from_bytes(&file, width, height).map_err(|e| format!("{path}: {e}"))?;
+    let upload = encode(&clip, panel.spec.encode).map_err(|e| format!("{path}: {e}"))?;
     let mut free = false;
     shared.board.update(device, |status| {
         free = status.running() && status.device.storing.is_none();

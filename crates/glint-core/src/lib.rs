@@ -28,6 +28,6 @@ pub mod types;
 #[cfg(windows)]
 pub mod windows;
 
-pub use device::{Device, Driver, Info, Open, Probe, ReleaseKind};
+pub use device::{Device, Driver, Info, Open, ReleaseKind};
 pub use error::{DeviceError, TransportError};
 pub use types::{Area, Celsius, CoolingChannel, Duty, Frame, Rgb, Role, TempKind};

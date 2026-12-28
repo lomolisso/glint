@@ -20,7 +20,7 @@ use glint_core::data;
 use glint_core::device::{Lighting, Setting, Settings, Values, Zone};
 use glint_core::transport::HidIo;
 use glint_core::{
-    Device, DeviceError, Driver, Info, Open, Probe, ReleaseKind, Rgb, TransportError,
+    Device, DeviceError, Driver, Info, Open, ReleaseKind, Rgb, TransportError,
 };
 
 use memory::{Memory, Sector};
@@ -36,7 +36,6 @@ const STARTUP: &str = "startup-effect";
 
 pub const DRIVER: Driver = Driver {
     protocol: "logitech-hidpp",
-    probe: Probe::Read,
     release: ReleaseKind::Command,
     cooling: false,
     risk: None,
@@ -324,10 +323,12 @@ impl Lighting for Mouse {
             }
             // The 2 is in every recording of G HUB. The last bytes stay 0, so nothing is stored.
             let data = [light, effect, color.r, color.g, color.b, 2];
-            self.ask(&wire::SET_LIGHT, &data)?;
+            // Unknown until the mouse answers.
+            let result = self.ask(&wire::SET_LIGHT, &data).map(drop);
             if let Some(shown) = self.shown.get_mut(usize::from(light)) {
-                *shown = Some(*color);
+                *shown = result.is_ok().then_some(*color);
             }
+            result?;
         }
         Ok(())
     }

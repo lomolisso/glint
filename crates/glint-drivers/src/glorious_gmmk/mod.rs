@@ -19,7 +19,7 @@ use std::time::Duration;
 use glint_core::data;
 use glint_core::device::{Setting, Settings, Values};
 use glint_core::transport::HidIo;
-use glint_core::{Device, DeviceError, Driver, Info, Open, Probe, ReleaseKind, TransportError};
+use glint_core::{Device, DeviceError, Driver, Info, Open, ReleaseKind, TransportError};
 
 use state::{State, Step};
 use wire::{Block, Write};
@@ -33,7 +33,6 @@ const LOOK_EVERY: Duration = Duration::from_secs(5);
 
 pub const DRIVER: Driver = Driver {
     protocol: "glorious-gmmk",
-    probe: Probe::Read,
     release: ReleaseKind::Unneeded,
     cooling: false,
     risk: None,

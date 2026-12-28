@@ -10,11 +10,10 @@ pub mod wire;
 use glint_core::data;
 use glint_core::device::{Picture, Screen, ScreenSettings};
 use glint_core::transport::HidIo;
-use glint_core::{Device, DeviceError, Driver, Info, Open, Probe, ReleaseKind};
+use glint_core::{Device, DeviceError, Driver, Info, Open, ReleaseKind};
 
 pub const DRIVER: Driver = Driver {
     protocol: "corsair-lcd",
-    probe: Probe::Passive,
     release: ReleaseKind::Command,
     cooling: false,
     risk: None,

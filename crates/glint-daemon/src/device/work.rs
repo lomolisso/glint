@@ -224,6 +224,7 @@ impl Unit {
         match started {
             Ok(()) => {
                 tracing::info!("storing a picture");
+                self.incomplete = true;
                 // What the look wants is set again afterwards.
                 live.panel = None;
                 live.upload_at = Some(now);
@@ -259,6 +260,7 @@ impl Unit {
             }
             Ok(Progress::Done) => {
                 tracing::info!("the picture is stored");
+                self.incomplete = false;
                 self.worked(now);
                 self.publish(|d| d.storing = None);
             }

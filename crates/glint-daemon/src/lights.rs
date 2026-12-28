@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use glint_cooling::source::Reader;
 use glint_core::types::CONTROL_PERIOD;
-use glint_core::{Celsius, Rgb};
+use glint_core::{Celsius, ReleaseKind, Rgb};
 use glint_effects::canvas::Canvas;
 use glint_effects::effect::Effect;
 use glint_effects::gauge::{Gauge, Layer};
@@ -264,10 +264,14 @@ impl Lights {
         }
     }
 
-    /// Devices without a software mode keep the lights they have, so they get nothing.
+    /// Devices that have left their own effects for glint would be dark. The others keep the lights
+    /// they have, so they get nothing.
     fn first_light(&self) -> BTreeMap<String, Vec<Rgb>> {
-        let command = |s: &&Status| s.device.release.as_deref() == Some("command");
-        let devices = self.devices.values().filter(command);
+        let dark = |s: &&Status| match s.release {
+            Some(ReleaseKind::Command | ReleaseKind::Snapshot) => true,
+            Some(ReleaseKind::None | ReleaseKind::Unneeded) | None => false,
+        };
+        let devices = self.devices.values().filter(dark);
         devices
             .map(|s| {
                 let leds = led_count(&s.device.zones);

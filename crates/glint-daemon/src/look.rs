@@ -4,7 +4,6 @@ use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::hash::{BuildHasher, RandomState};
 use std::io;
-use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
@@ -145,7 +144,7 @@ impl Scene {
     pub fn restore(&self, board: &Board) {
         let result = match self.store.load() {
             Ok(None) => return,
-            Ok(Some(look)) => prepare(look, board),
+            Ok(Some(look)) => check(look, board),
             Err(error) => Err(error),
         };
         match result {
@@ -176,7 +175,7 @@ impl Scene {
                         _ => e,
                     })
                 };
-                prepare(look, board).map_err(own_path)
+                check(look, board).map_err(own_path)
             })
             .and_then(|show| self.store.save(&show.look).map(|()| show));
         let result = result.map(|show| self.show(show));
@@ -242,12 +241,6 @@ pub fn zones(status: &Status) -> Vec<Zone> {
             places: z.places.clone().unwrap_or_default(),
         })
         .collect()
-}
-
-/// [`check`], where a picture that breaks a decoder does not stop the daemon.
-fn prepare(look: Look, board: &Board) -> Result<Show, String> {
-    let checked = catch_unwind(AssertUnwindSafe(|| check(look, board)));
-    checked.unwrap_or_else(|_| Err("this look cannot be shown".into()))
 }
 
 /// Checks a look against the devices that run now. Missing ones are skipped.

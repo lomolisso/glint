@@ -137,6 +137,10 @@ impl Toy {
 }
 
 impl Device for Toy {
+    fn snapshot(&mut self) -> Result<Option<Vec<u8>>> {
+        Ok(Some(Vec::new()))
+    }
+
     fn init(&mut self) -> Result<Info> {
         self.request(&[1, 2])?;
         if self.hub {
@@ -379,6 +383,7 @@ static DRIVERS: &[Driver] = &[
     Driver {
         protocol: "toy-light",
         cooling: false,
+        release: ReleaseKind::Snapshot,
         ..HUB_DRIVER
     },
     Driver {

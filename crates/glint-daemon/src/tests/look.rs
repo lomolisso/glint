@@ -13,6 +13,7 @@ use glint_core::{Area, Rgb};
 use super::rig::{Bench, Rig};
 use crate::lights::Lights;
 use crate::look::User;
+use crate::mailbox::Mode;
 use crate::panels::{self, Panels};
 
 fn light(effect: &str, colors: &[&str], order: &[(&str, &str)]) -> Light {
@@ -81,6 +82,7 @@ fn a_look_lights_what_it_names_and_darkens_the_rest() {
     rig.hardware("toy-card").leds = vec![9];
     paint(&mut bench, &mut lights_loop);
     assert_eq!(rig.hardware("toy-light").leds, [64; 3], "a first light");
+    assert_eq!(rig.hardware("toy-hub").leds, [64; 9]);
     assert_eq!(rig.hardware("toy-card").leds, [9], "keeps its own");
 
     let order = [("toy-hub", "fan"), ("missing", "zone")];
@@ -728,6 +730,33 @@ fn a_picture_that_fails_is_reported() {
     let status = bench.status("toy-panel");
     assert_eq!((status.state, status.storing), (State::Failed, None));
     assert!(status.error.is_some());
+}
+
+#[test]
+fn a_picture_interrupted_by_sleep_stays_reported() {
+    let rig = Rig::new(&["toy-panel"]);
+    let (mut bench, _) = started(&rig);
+    let picture = rig.path("red.png");
+    fs::write(&picture, RED_DOT).unwrap();
+    let path = picture.to_str().unwrap();
+    let store = |bench: &Bench| panels::store(&bench.shared, User::me(), "toy-panel", path);
+    store(&bench).unwrap();
+    bench.settle();
+    assert_eq!(bench.status("toy-panel").storing, Some(50));
+
+    bench.mailbox.set_mode(Mode::Released);
+    bench.settle();
+    bench.mailbox.set_mode(Mode::Run);
+    bench.settle();
+    let status = bench.status("toy-panel");
+    assert_eq!((status.state, status.storing), (State::Running, None));
+    assert!(status.error.unwrap().contains("incomplete"));
+
+    store(&bench).unwrap();
+    bench.settle();
+    bench.pass(Duration::from_secs(2));
+    let status = bench.status("toy-panel");
+    assert_eq!((status.storing, status.error), (None, None));
 }
 
 #[test]

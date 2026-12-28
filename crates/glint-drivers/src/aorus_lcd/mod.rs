@@ -12,7 +12,7 @@ use std::time::Duration;
 use glint_core::data;
 use glint_core::device::{Panel, PanelSettings, PanelSpec, PanelStats, Progress, Upload};
 use glint_core::transport::I2cIo;
-use glint_core::{Device, DeviceError, Driver, Info, Open, Probe, ReleaseKind};
+use glint_core::{Device, DeviceError, Driver, Info, Open, ReleaseKind};
 
 use wire::{Packet, Query};
 
@@ -28,7 +28,6 @@ const REDRAW: Duration = Duration::from_secs(1);
 
 pub const DRIVER: Driver = Driver {
     protocol: "aorus-lcd",
-    probe: Probe::Writes,
     release: ReleaseKind::None,
     cooling: false,
     risk: None,
